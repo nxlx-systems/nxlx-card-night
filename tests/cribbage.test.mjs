@@ -199,6 +199,8 @@ test('hands are counted left of the dealer first, the dealer last, then the crib
 });
 
 test('the game module has the parts the shell needs', () => {
+  assert.equal(game.progress(L.newGame(['a', 'b'])), 'Hand 1');
+  assert.equal(game.progress(L.setStage(L.nextHand(L.newGame(['a', 'b'])), 'show')), 'Hand 2, counting the hands');
   for (const key of ['id', 'name', 'tagline', 'players', 'minutes', 'dataVersion', 'newGame', 'score', 'screen']) assert.ok(game[key] !== undefined, key);
   assert.equal(game.id, 'cribbage');
 });

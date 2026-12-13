@@ -84,6 +84,32 @@
     var g = games[id], s = slot(id);
     return !!(g && s.current && Array.isArray(s.current.players) && winnerOf(g, s.current) === null);
   }
+  function clearMatch(id) { var s = slot(id); s.current = null; saveSlot(id, s); }
+  function when(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return '';
+    return safely(function () { return d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); }, '');
+  }
+  /* What tells one game in progress from another: who is playing, the score, how far along, when it began. */
+  function matchFacts(g, state) {
+    var totals = safely(function () { return g.score(state).totals; }, null) || {};
+    var scores = state.players.map(function (p) { return player(p).name + ' ' + (totals[p] || 0); }).join(' \u00b7 ');
+    var far = g.progress ? safely(function () { return g.progress(state); }, '') : '';
+    var began = when(state.started);
+    return [el('p', { class: 'match-scores', text: scores }),
+      el('p', { class: 'small', text: [far, began ? 'Started ' + began : ''].filter(Boolean).join(' \u00b7 ') })];
+  }
+  /* Delete asks once more before it throws a game away. */
+  function deleteButton(id) {
+    var asking = ui.deleting === id;
+    return el('div', null, [
+      el('button', { class: 'quiet', text: asking ? 'Yes, delete this game' : 'Delete this game', on: function () {
+        if (asking) { clearMatch(id); ui.deleting = null; ui.replace = false; draw(); } else { ui.deleting = id; draw(); }
+      } }),
+      asking ? el('button', { class: 'quiet', text: 'Keep it', on: function () { ui.deleting = null; draw(); } }) : null,
+      asking ? el('p', { class: 'warn', role: 'alert', text: 'This throws the game away. It cannot be brought back.' }) : null
+    ]);
+  }
 
   /* ---------- views ---------- */
   function go(next) {
@@ -136,10 +162,11 @@
       var g = games[id], s = slot(id).current;
       main.appendChild(el('section', { class: 'card resume' }, [
         el('div', { class: 'cap', text: 'Game in progress' }),
-        el('h2', { text: g.name }),
-        el('p', { class: 'small', text: s.players.map(function (p) { return player(p).name; }).join(', ') }),
-        el('button', { class: 'primary', text: 'Resume', on: function () { go({ name: 'score', id: id }); } })
-      ]));
+        el('h2', { text: g.name })
+      ].concat(matchFacts(g, s), [
+        el('button', { class: 'primary wide', text: 'Resume', on: function () { go({ name: 'score', id: id }); } }),
+        deleteButton(id)
+      ])));
     });
     main.appendChild(el('div', { class: 'cap shelf-cap', text: 'Games' }));
     gameIds.forEach(function (id) {
@@ -162,10 +189,15 @@
 
   function gamePage(g) {
     var open = inProgress(g.id);
+    if (open) {
+      main.appendChild(el('section', { class: 'card resume' }, [el('div', { class: 'cap', text: 'Game in progress' })].concat(matchFacts(g, slot(g.id).current), [
+        el('button', { class: 'primary wide', text: 'Resume', on: function () { go({ name: 'score', id: g.id }); } }),
+        deleteButton(g.id)
+      ])));
+    }
     main.appendChild(el('section', { class: 'card' }, [
       el('p', { text: g.tagline }),
       el('p', { class: 'small', text: g.playersNote || '' }),
-      open ? el('button', { class: 'primary wide', text: 'Resume the game in progress', on: function () { go({ name: 'score', id: g.id }); } }) : null,
       el('button', { class: open ? 'wide' : 'primary wide', text: ui.replace ? 'Yes, start a new game' : 'Start a new game', on: function () {
         if (open && !ui.replace) { ui.replace = true; draw(); } else go({ name: 'setup', id: g.id });
       } }),
@@ -248,7 +280,7 @@
         state.started = new Date().toISOString();
         s.current = state; saveSlot(g.id, s); ui = {}; draw(); window.scrollTo(0, 0);
       },
-      leave: function () { s.current = null; saveSlot(g.id, s); go({ name: 'shelf' }); }
+      leave: function () { clearMatch(g.id); go({ name: 'shelf' }); }
     };
     var drawn = safely(function () { return g.screen(ctx); }, null);
     if (!drawn) {
@@ -262,7 +294,7 @@
     if (winnerOf(g, s.current) === null) {
       main.appendChild(el('section', { class: 'card' }, [
         el('button', { class: 'quiet', text: 'End this game without a winner', on: function () {
-          if (ui.ending) { s.current = null; saveSlot(g.id, s); go({ name: 'shelf' }); } else { ui.ending = true; draw(); }
+          if (ui.ending) { clearMatch(g.id); go({ name: 'shelf' }); } else { ui.ending = true; draw(); }
         } }),
         ui.ending ? el('p', { class: 'warn', role: 'alert', text: 'This throws the game away. Tap again to end it, or carry on playing.' }) : null
       ]));
