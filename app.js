@@ -909,7 +909,9 @@
         var stored = slot(g.id).matches.filter(function (m) { return m.id === old.id; })[0];
         if (!stored || (stored.rev || 0) !== (old.rev || 0)) { conflictNote = true; ui = {}; draw(); return; }
         var nd = g.nextDealer ? g.nextDealer(old.dealer || 0, n) : ((old.dealer || 0) + 1) % n;   // each game deals its own way round
-        var state = g.newGame(old.players, { dealer: nd, target: old.target });
+        var again = { dealer: nd, target: old.target };
+        (g.options || []).forEach(function (o) { if (old[o.id] !== undefined) again[o.id] = old[o.id]; });   // same choices as last time
+        var state = g.newGame(old.players, again);
         state.started = new Date().toISOString();
         state.id = newId();
         putMatch(g.id, state, old.id); view.match = state.id; ui = {}; draw(); window.scrollTo(0, 0);

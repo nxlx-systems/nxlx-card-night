@@ -142,3 +142,6 @@ a.button-link{flex:1;display:inline-flex;align-items:center;justify-content:cent
 .prime-suit{width:100%;font-weight:700;font-size:.9rem}
 button.small-chip{min-width:44px;padding:4px 10px}
 .detail-line{margin:2px 0}
+
+/* hearts */
+.flash-inline{font-weight:800;color:var(--good);margin:6px 0}

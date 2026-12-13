@@ -11,6 +11,7 @@ First build, not public.
 - A game in progress is kept. The shelf shows who is playing, the score, the hand and when it began, with Resume and Delete.
 - Counting the hands is a guided walk: each hand opens in the right order, then the crib.
 - Scopa for two or three players, to 11 or 21: answer who took most cards, most coins, the settebello and the primiera (with a helper that adds it up), count the scopas. Learning pages and one round to step through.
+- Hearts for three to five players, to 100 or 50: count each player's hearts and tap who took the queen of spades; the pass for each hand is shown and a moon shot is spotted by itself, scored either way. Learning pages and three tricks to step through.
 - Learn to play Cribbage: six short pages, card words you can tap to see what they mean, small card pictures, and one whole deal to step through with every point explained.
 - A Rules button on the score screen opens the pages and brings you back to your game.
 - History of finished games, filtered by game and by player, with win counts.
