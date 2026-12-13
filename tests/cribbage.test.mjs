@@ -194,11 +194,15 @@ test('hands are counted left of the dealer first, the dealer last, then the crib
   assert.deepEqual(L.showOrder(g).map((o) => o.p + ':' + o.kind), ['b:hand', 'c:hand', 'a:hand', 'a:crib']);
   g = L.addEntry(g, { p: 'b', pts: 4, why: 'Hand counted', kind: 'hand' });
   assert.deepEqual(L.showOrder(g).map((o) => o.done), [true, false, false, false]);
+  let c = L.setDealer(L.addEntry(g, { p: 'a', pts: 2, why: 'Crib counted', kind: 'crib' }), 1);
+  assert.equal(L.showOrder(c).filter((o) => o.kind === 'crib')[0].done, true, 'one crib per deal, even if the dealer is changed');
   g = L.nextHand(g);
   assert.deepEqual(L.showOrder(g).map((o) => o.done), [false, false, false, false]);
 });
 
 test('the game module has the parts the shell needs', () => {
+  assert.equal(game.progress(L.newGame(['a', 'b'])), 'Hand 1');
+  assert.equal(game.progress(L.setStage(L.nextHand(L.newGame(['a', 'b'])), 'show')), 'Hand 2, counting the hands');
   for (const key of ['id', 'name', 'tagline', 'players', 'minutes', 'dataVersion', 'newGame', 'score', 'screen']) assert.ok(game[key] !== undefined, key);
   assert.equal(game.id, 'cribbage');
 });
