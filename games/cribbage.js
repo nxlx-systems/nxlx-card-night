@@ -18,6 +18,8 @@
     { id: 'run3', name: 'Run of 3', points: 3, help: 'The last three cards played make a sequence, in any order.' },
     { id: 'run4', name: 'Run of 4', points: 4, help: 'The last four cards played make a sequence, in any order.' },
     { id: 'run5', name: 'Run of 5', points: 5, help: 'The last five cards played make a sequence, in any order.' },
+    { id: 'run6', name: 'Run of 6', points: 6, help: 'The last six cards played make a sequence, in any order. Rare.' },
+    { id: 'run7', name: 'Run of 7', points: 7, help: 'The last seven cards played make a sequence, in any order. The longest possible.' },
     { id: 'go', name: 'Go', points: 1, help: 'The other player could not play without passing 31.' },
     { id: 'last', name: 'Last card', points: 1, help: 'You played the very last card of the hand.' },
     { id: 'heels', name: 'Jack turned up', points: 2, help: 'The starter card is a jack. The dealer scores 2 (his heels).' }
@@ -68,6 +70,8 @@
   }
 
   /* A hand or crib can never count 19, 25, 26, 27, or more than 29. */
+  /* Out of range entirely: never saved, even with "Save anyway". */
+  function impossibleHandScore(n) { return !(n >= 0 && n <= 29) || Math.floor(n) !== n; }
   function oddHandScore(n) {
     if (n < 0) return 'A score cannot be less than 0.';
     if (n > 29) return 'No hand can count more than 29.';
@@ -135,7 +139,7 @@
 
   var logic = {
     RANKS: RANKS, SUITS: SUITS, PEG: PEG, TARGET: TARGET,
-    countHand: countHand, oddHandScore: oddHandScore, newGame: newGame, score: score,
+    countHand: countHand, oddHandScore: oddHandScore, impossibleHandScore: impossibleHandScore, newGame: newGame, score: score,
     addEntry: addEntry, undo: undo, setStage: setStage, nextHand: nextHand, setDealer: setDealer, showOrder: showOrder
   };
 
@@ -153,7 +157,7 @@
       var text = name(result.winner) + ' wins' + (result.skunk ? ', a ' + result.skunk : '') + '.';
       box.appendChild(el('div', { class: 'banner', role: 'status' }, [
         el('div', { class: 'banner-title', text: text }),
-        result.skunk ? el('div', { class: 'small', text: result.skunk === 'skunk' ? 'A skunk: the other side did not reach 91.' : 'A double skunk: the other side did not reach 61.' }) : null,
+        result.skunk ? el('div', { class: 'small', text: result.skunk === 'skunk' ? 'A skunk: nobody else reached 91.' : 'A double skunk: nobody else reached 61.' }) : null,
         el('div', { class: 'row' }, [
           el('button', { class: 'primary', text: 'Play again', on: function () { ctx.playAgain(); } }),
           el('button', { text: 'Back to the games', on: function () { ctx.leave(); } })
@@ -200,12 +204,17 @@
       show.appendChild(el('div', { class: 'step' }, [el('span', { class: 'step-now', text: 'Now: the show' }), el('span', { class: 'small', text: 'Each hand is counted with the starter card, in this order. The dealer counts last, then counts the crib.' })]));
       if (ui.counting) counter(show); else {
         var order = showOrder(state);
+        var next = order.filter(function (o) { return !o.done; })[0];
         order.forEach(function (o) {
           var label = o.kind === 'crib' ? 'The crib (' + name(o.p) + ')' : name(o.p) + "'s hand";
           show.appendChild(el('div', { class: 'line' }, [
             el('span', { text: label }),
             o.done ? el('span', { class: 'tag', text: 'Counted' })
-              : el('button', { text: 'Count it', on: function () { ui.active = o.p; ui.counting = o.kind; ui.cards = [null, null, null, null, null]; ui.slot = 0; ui.manual = ''; ctx.redraw(); } })
+              : o === next ? el('button', { text: 'Count it', label: 'Count ' + label, on: function () {
+                var kept = ui.starter && ui.starter.hand === state.hand ? { r: ui.starter.r, s: ui.starter.s } : null;
+                ui.active = o.p; ui.counting = o.kind; ui.cards = [null, null, null, null, kept]; ui.slot = 0; ui.manual = ''; ui.manualWarn = null; ctx.redraw();
+              } })
+              : el('span', { class: 'small', text: 'Waits its turn' })
           ]));
         });
         show.appendChild(el('button', { class: order.every(function (o) { return o.done; }) ? 'primary wide' : 'wide', text: 'Next hand: ' + name(state.players[(state.dealer + 1) % state.players.length]) + ' deals', on: function () { change(nextHand(state)); } }));
@@ -270,6 +279,7 @@
         parent.appendChild(ul);
         parent.appendChild(el('button', { class: 'primary wide', text: 'Add ' + res.total + ' to ' + name(ui.active), on: function () {
           var kind = ui.counting; ui.counting = null;
+          ui.starter = { hand: state.hand, r: ui.cards[4].r, s: ui.cards[4].s };   // the starter is the same for every hand this deal
           change(addEntry(state, { p: ui.active, pts: res.total, why: kind === 'crib' ? 'Crib counted' : 'Hand counted', kind: kind, lines: res.lines }));
         } }));
       }
@@ -277,17 +287,18 @@
       var manual = el('details', null, [el('summary', { text: 'Counted it yourself? Enter the number' })]);
       var input = el('input', { type: 'number', inputMode: 'numeric', min: '0', max: '29', value: ui.manual || '', label: 'Points counted' });
       input.addEventListener('input', function () { ui.manual = input.value; });
-      var odd = ui.manualWarn ? el('div', { class: 'warn', role: 'alert', text: ui.manualWarn + ' Check the count, or save it anyway.' }) : null;
+      var odd = ui.manualWarn ? el('div', { class: 'warn', role: 'alert', text: ui.manualWarn + (ui.manualFixed ? '' : ' Check the count, or save it anyway.') }) : null;
       function saveManual(force) {
-        var n = parseInt(input.value, 10);
-        if (isNaN(n)) return;
+        var n = Number(input.value);
+        if (input.value === '' || isNaN(n)) return;
+        if (impossibleHandScore(n)) { ui.manualWarn = 'A hand counts a whole number from 0 to 29.'; ui.manualFixed = true; ui.manual = input.value; ctx.redraw(); return; }
         var problem = oddHandScore(n);
-        if (problem && !force) { ui.manualWarn = problem; ui.manual = input.value; ctx.redraw(); return; }
+        if (problem && !force) { ui.manualWarn = problem; ui.manualFixed = false; ui.manual = input.value; ctx.redraw(); return; }
         var kind = ui.counting; ui.counting = null; ui.manualWarn = null; ui.manual = '';
         change(addEntry(state, { p: ui.active, pts: n, why: (kind === 'crib' ? 'Crib' : 'Hand') + ' counted by hand', kind: kind }));
       }
       manual.appendChild(el('div', { class: 'row' }, [input, el('button', { text: 'Add', on: function () { saveManual(false); } }),
-        ui.manualWarn ? el('button', { text: 'Save anyway', on: function () { saveManual(true); } }) : null]));
+        ui.manualWarn && !ui.manualFixed ? el('button', { text: 'Save anyway', on: function () { saveManual(true); } }) : null]));
       if (odd) { manual.open = true; manual.appendChild(odd); }
       parent.appendChild(manual);
       parent.appendChild(el('button', { class: 'quiet', text: 'Cancel', on: function () { ui.counting = null; ui.manualWarn = null; ctx.redraw(); } }));

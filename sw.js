@@ -7,23 +7,21 @@ const CACHE = 'nxcn-app';
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    let files = ['index.html'];
-    try {
-      const res = await fetch('version.json?fresh=' + Date.now(), { cache: 'no-store' });
-      if (res.ok) {
-        const info = await res.clone().json();
-        if (Array.isArray(info.files)) files = info.files;
-        if (!(await cache.match('version.json'))) await cache.put('version.json', res);
-      }
-    } catch (err) { /* offline at install: keep what is there */ }
-    // only add what is missing, so an installed copy is never swapped file by file
-    await Promise.all([...new Set(files.concat(['./']))].map(async (file) => {
-      if (await cache.match(file)) return;
-      try {
-        const res = await fetch(file, { cache: 'no-store' });
-        if (res.ok) await cache.put(file, res);
-      } catch (err) { /* try again on the next visit */ }
+    // version.json is stored last, so its presence means a complete copy is already here.
+    // A complete copy is never swapped by this worker: only "Update now" in the app replaces files.
+    if (await cache.match('version.json')) { await self.skipWaiting(); return; }
+    // All or nothing. If anything fails, the install fails and the browser tries again on the next visit.
+    const info = await fetch('version.json', { cache: 'no-store' });
+    if (!info.ok) throw new Error('version.json is not available');
+    const listed = (await info.clone().json()).files;
+    const files = [...new Set((Array.isArray(listed) ? listed : []).concat(['index.html']))];
+    const fetched = await Promise.all(files.map(async (file) => {
+      const res = await fetch(file, { cache: 'no-store' });
+      if (!res.ok) throw new Error(file + ' is not available');
+      return [file, res];
     }));
+    await Promise.all(fetched.map(([file, res]) => cache.put(file, res)));
+    await cache.put('version.json', info);
     await self.skipWaiting();
   })());
 });
@@ -36,19 +34,13 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (url.searchParams.has('fresh')) return; // update checks always go to the network
+  if (url.searchParams.has('fresh')) return; // update checks and downloads always go to the network
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(event.request, { ignoreSearch: true });
-    if (hit) return hit;
-    try {
-      return await fetch(event.request);
-    } catch (err) {
-      if (event.request.mode === 'navigate') {
-        const page = (await cache.match('index.html')) || (await cache.match('./'));
-        if (page) return page;
-      }
-      throw err;
-    }
+    // every way of opening the app is answered by the one stored page
+    const hit = event.request.mode === 'navigate'
+      ? await cache.match('index.html')
+      : await cache.match(event.request, { ignoreSearch: true });
+    return hit || fetch(event.request);
   })());
 });

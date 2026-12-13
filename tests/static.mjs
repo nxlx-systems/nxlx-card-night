@@ -36,7 +36,19 @@ for (const f of ['app.js', 'sw.js', ...(info.files || []).filter((x) => x.endsWi
   try { execFileSync(process.execPath, ['--check', join(root, f)], { stdio: 'pipe' }); }
   catch (err) { problems.push(`${f} does not parse: ${String(err.stderr).split('\n')[0]}`); }
 }
+const scripts = ['app.js', 'sw.js', ...(info.files || []).filter((x) => x.endsWith('.js'))];
+for (const f of new Set(scripts)) {
+  const src = read(f);
+  check(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/.test(src), `${f} must build the page with textContent only`);
+  if (f !== 'app.js') check(!/localStorage|sessionStorage|indexedDB/.test(src), `${f} must not touch storage; saving goes through the shell`);
+  if (f !== 'sw.js') check(!/\bcaches\b/.test(src), `${f} must not touch caches`);
+}
+check(new Set(info.files).size === info.files.length, 'version.json files has a duplicate');
+for (const f of info.files || []) check(!/^([a-z]+:|\/|\.\.)/i.test(f), `file paths must be relative and inside the app: ${f}`);
 const html = read('index.html');
+for (const m of html.matchAll(/(?:src|href)="([^"#:]+)"/g)) check(info.files.includes(m[1]), `index.html uses ${m[1]} but version.json files does not list it`);
+for (const icon of manifest.icons || []) check(info.files.includes(icon.src), `manifest icon ${icon.src} is not in version.json files`);
+check(!/cache\.put\(\s*'\.\/'/.test(sw), "sw.js must not store './' (the start page is always answered from index.html)");
 check(/src="app\.js"/.test(html) && /href="app\.css"/.test(html), 'index.html must load app.js and app.css');
 
 if (problems.length) { console.error('Static checks failed:\n- ' + problems.join('\n- ')); process.exit(1); }

@@ -32,7 +32,11 @@
     return e;
   }
   function read(key, fallback) {
-    try { var raw = localStorage.getItem(PREFIX + key); return raw ? JSON.parse(raw) : fallback; }
+    try {
+      var raw = localStorage.getItem(PREFIX + key);
+      var value = raw ? JSON.parse(raw) : null;
+      return value === null || typeof value !== typeof fallback ? fallback : value;
+    }
     catch (err) { return fallback; }
   }
   function write(key, value) {
@@ -60,15 +64,50 @@
   /* ---------- one saved slot per game ---------- */
   function slot(id) { return read('game.' + id, { v: 1, current: null, last: [] }); }
   function saveSlot(id, data) { return write('game.' + id, data); }
-  function addHistory(record) {
-    var h = read('history', { v: 1, list: [] });
-    h.list.push(record);
+  /* A finished game has one history record. It is replaced if the result changes (an undo, then a
+     different winner) and removed if the game is reopened. */
+  function putHistory(record) {
+    var h = read('history', { v: 1, list: [] }), at = -1;
+    h.list.forEach(function (r, i) { if (r.id === record.id) at = i; });
+    if (at >= 0) h.list[at] = record; else h.list.push(record);
     write('history', h);
+  }
+  function dropHistory(id) {
+    var h = read('history', { v: 1, list: [] });
+    h.list = h.list.filter(function (r) { return r.id !== id; });
+    write('history', h);
+  }
+  /* Calls into a game are guarded, so a fault in one game cannot blank the page. */
+  function safely(fn, fallback) { try { return fn(); } catch (err) { return fallback; } }
+  function winnerOf(g, state) { return safely(function () { return g.score(state).winner; }, null); }
+  function inProgress(id) {
+    var g = games[id], s = slot(id);
+    return !!(g && s.current && Array.isArray(s.current.players) && winnerOf(g, s.current) === null);
   }
 
   /* ---------- views ---------- */
-  function go(next) { view = next; ui = {}; draw(); window.scrollTo(0, 0); }
+  function go(next) {
+    view = next; ui = {}; paint(); window.scrollTo(0, 0);
+    (backButton.hidden ? title : backButton).focus({ preventScroll: true });
+  }
+  function describe(node) {
+    if (!node || !main.contains(node)) return null;
+    var all = Array.prototype.slice.call(main.querySelectorAll('button,input,summary'));
+    return { tag: node.tagName, label: node.getAttribute('aria-label') || node.textContent, index: all.indexOf(node) };
+  }
+  function refocus(was) {
+    if (!was) return;
+    var all = Array.prototype.slice.call(main.querySelectorAll('button,input,summary'));
+    var same = all.filter(function (n) { return n.tagName === was.tag && (n.getAttribute('aria-label') || n.textContent) === was.label && !n.disabled; })[0];
+    var target = same || all[Math.min(was.index, all.length - 1)];
+    if (target) target.focus({ preventScroll: true });
+  }
   function draw() {
+    var was = describe(document.activeElement);
+    paint();
+    refocus(was);
+  }
+  function paint() {
     main.textContent = '';
     notice.hidden = !saveFailed;
     var back = view.name !== 'shelf';
@@ -92,7 +131,7 @@
         el('button', { class: 'primary', text: 'Start', on: function () { write('welcomed', true); draw(); } })
       ]));
     }
-    var open = gameIds.filter(function (id) { return games[id] && slot(id).current; });
+    var open = gameIds.filter(inProgress);
     open.forEach(function (id) {
       var g = games[id], s = slot(id).current;
       main.appendChild(el('section', { class: 'card resume' }, [
@@ -122,12 +161,15 @@
   }
 
   function gamePage(g) {
-    var s = slot(g.id);
+    var open = inProgress(g.id);
     main.appendChild(el('section', { class: 'card' }, [
       el('p', { text: g.tagline }),
       el('p', { class: 'small', text: g.playersNote || '' }),
-      s.current ? el('button', { class: 'primary wide', text: 'Resume the game in progress', on: function () { go({ name: 'score', id: g.id }); } }) : null,
-      el('button', { class: s.current ? 'wide' : 'primary wide', text: 'Start a new game', on: function () { go({ name: 'setup', id: g.id }); } })
+      open ? el('button', { class: 'primary wide', text: 'Resume the game in progress', on: function () { go({ name: 'score', id: g.id }); } }) : null,
+      el('button', { class: open ? 'wide' : 'primary wide', text: ui.replace ? 'Yes, start a new game' : 'Start a new game', on: function () {
+        if (open && !ui.replace) { ui.replace = true; draw(); } else go({ name: 'setup', id: g.id });
+      } }),
+      ui.replace ? el('p', { class: 'warn', role: 'alert', text: 'A game is in progress. Starting a new one throws it away.' }) : null
     ]));
   }
 
@@ -183,17 +225,20 @@
 
   function scoreScreen(g) {
     var s = slot(g.id);
-    if (!s.current) { go({ name: 'game', id: g.id }); return; }
+    if (!s.current || !Array.isArray(s.current.players)) { go({ name: 'game', id: g.id }); return; }
     var ctx = {
       el: el, state: s.current, ui: ui, player: player,
       redraw: draw,
       save: function (next) {
         s.current = next;
+        ui.ending = false;
         var result = g.score(next);
-        if (result.winner !== null && !next.recorded) {
-          next.recorded = true;
-          addHistory({ id: newId(), game: g.id, ended: new Date().toISOString(), started: next.started, players: next.players.slice(),
+        if (result.winner !== null) {
+          if (!next.recordId) next.recordId = newId();
+          putHistory({ id: next.recordId, game: g.id, ended: new Date().toISOString(), started: next.started, players: next.players.slice(),
             names: next.players.map(function (p) { return player(p).name; }), totals: result.totals, winner: result.winner, detail: next });
+        } else if (next.recordId) {
+          dropHistory(next.recordId);   // the win was undone
         }
         saveSlot(g.id, s); draw();
       },
@@ -205,8 +250,16 @@
       },
       leave: function () { s.current = null; saveSlot(g.id, s); go({ name: 'shelf' }); }
     };
-    main.appendChild(g.screen(ctx));
-    if (g.score(s.current).winner === null) {
+    var drawn = safely(function () { return g.screen(ctx); }, null);
+    if (!drawn) {
+      main.appendChild(el('section', { class: 'card' }, [
+        el('p', { class: 'warn', role: 'alert', text: 'PROBLEM: this game could not be shown. Your other games are not affected.' }),
+        el('button', { text: 'Back to the games', on: function () { go({ name: 'shelf' }); } })
+      ]));
+      return;
+    }
+    main.appendChild(drawn);
+    if (winnerOf(g, s.current) === null) {
       main.appendChild(el('section', { class: 'card' }, [
         el('button', { class: 'quiet', text: 'End this game without a winner', on: function () {
           if (ui.ending) { s.current = null; saveSlot(g.id, s); go({ name: 'shelf' }); } else { ui.ending = true; draw(); }
@@ -246,7 +299,6 @@
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js').catch(function () {});
     }
-    window.addEventListener('error', function () { /* one game failing must not blank the page */ });
   }
 
   root.CardNight = { register: register, version: APP_VERSION, prefix: PREFIX };

@@ -85,6 +85,33 @@ test('impossible hand scores are flagged', () => {
   for (const n of [0, 1, 12, 18, 20, 24, 28, 29]) assert.equal(L.oddHandScore(n), null, String(n));
 });
 
+test('numbers outside 0 to 29, and fractions, can never be saved as a hand', () => {
+  for (const n of [-1, 30, 500, 2.5, NaN]) assert.equal(L.impossibleHandScore(n), true, String(n));
+  for (const n of [0, 19, 29]) assert.equal(L.impossibleHandScore(n), false, String(n));
+});
+
+test('across a wide sample of every possible hand, no score is impossible and none passes 29', () => {
+  const deck = [];
+  for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) deck.push(card(r, s));
+  const seen = new Set();
+  let n = 0, tried = 0;
+  for (let a = 0; a < 52; a++) for (let b = a + 1; b < 52; b++) for (let c = b + 1; c < 52; c++)
+    for (let d = c + 1; d < 52; d++) for (let e = d + 1; e < 52; e++) {
+      if (n++ % 53) continue;                       // every 53rd combination, rotating which card is the starter
+      const five = [deck[a], deck[b], deck[c], deck[d], deck[e]];
+      const at = tried++ % 5;
+      const starter = five[at], hand = five.filter((_, i) => i !== at);
+      for (const crib of [false, true]) {
+        const res = L.countHand(hand, starter, crib);
+        seen.add(res.total);
+        assert.equal(res.lines.reduce((s, l) => s + l.points, 0), res.total);
+      }
+    }
+  assert.ok(tried > 40000);
+  for (const bad of [19, 25, 26, 27]) assert.ok(!seen.has(bad), 'a hand counted ' + bad);
+  assert.ok(Math.max(...seen) <= 29);
+});
+
 test('a new game starts at zero with the chosen dealer', () => {
   const g = L.newGame(['a', 'b'], { dealer: 1 });
   assert.deepEqual(L.score(g).totals, { a: 0, b: 0 });
