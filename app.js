@@ -874,7 +874,7 @@
     }
     /* Choices a game offers before it starts, such as the target score. The first choice is the usual one. */
     (g.options || []).filter(function (o) { return !o.first; }).forEach(optionCard);
-    var hint = ui.picked.length < min ? 'Pick at least ' + min + ' players to start.' : ui.picked.length > max ? g.name + ' takes at most ' + max + ' players here.' : '';
+    var hint = ui.picked.length < min ? 'Pick at least ' + min + ' players to start.' : ui.picked.length > max ? (g.nameFor ? safely(function () { return g.nameFor(ui.opts); }, g.name) : g.name) + ' takes at most ' + max + ' players here.' : '';
     main.appendChild(el('section', { class: 'card' }, [
       hint ? el('p', { class: 'small', text: hint }) : null,
       el('button', { class: 'primary wide', disabled: !enough, text: 'Start ' + g.name, on: function () {

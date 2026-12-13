@@ -49,11 +49,13 @@
   function check(state, hand) {
     var P = state.players;
     if (state.kind === '500') {
+      if (P.some(function (p) { return hand.down[p] < 0 || hand.left[p] < 0 || hand.down[p] % 1 || hand.left[p] % 1; })) return { ok: false, why: 'Use whole numbers, 0 or more.' };
       return P.every(function (p) { return hand.down[p] >= 0 && hand.left[p] >= 0; }) ? { ok: true } : { ok: false, why: 'Enter both numbers for every player (0 is fine).' };
     }
     if (state.kind === 'gin') {
       if (P.indexOf(hand.knocker) < 0) return { ok: false, why: 'Who knocked or went gin?' };
       if (!hand.gin && !(hand.knocker_dw >= 0 && hand.knocker_dw <= 10)) return { ok: false, why: 'A knock needs 10 or less in deadwood.' };
+      if (!hand.gin && hand.knocker_dw === 0) return { ok: false, why: 'No deadwood at all is gin. Tap Went gin.' };
       if (!(hand.defender >= 0)) return { ok: false, why: 'How much deadwood did the other player have left?' };
       return { ok: true };
     }
@@ -121,6 +123,10 @@
       var r = handResult(detail, h);
       lines.push('Hand ' + (i + 1) + ': ' + detail.players.map(function (p) { return nameOf(p) + ' ' + r.points[p]; }).join(', ') + '. ' + r.what + '.');
     });
+    if (detail.kind === 'gin') {
+      var sc = score(detail);
+      detail.players.forEach(function (p) { if (sc.extra[p].length) lines.push('Bonuses for ' + nameOf(p) + ': ' + sc.extra[p].join(', ') + '.'); });
+    }
     return lines;
   }
 
@@ -131,7 +137,7 @@
     var vals = {}; Object.keys(left).forEach(function (p) { vals[p] = left[p].reduce(function (s, c) { return s + cardPoints(c.slice(0, -1), 'basic'); }, 0); });
     var basic = basicHand({ out: 'Ana', left: vals }, P);
     steps.push({ title: 'Melds', label: 'Ana lays down:', cards: ['7H', '7S', '7D', '3C', '4C', '5C'], scored: false, totals: { Ana: 0, Ben: 0, Cy: 0 },
-      text: 'In basic Rummy, Ana lays down a [set] of three 7s and a [run] of clubs: 3, 4, 5. Later she [lays off|layoff] a {6C} on her run, and then melds her last cards to go out.' });
+      text: 'In basic Rummy, Ana lays down a [set] of three 7s on one turn, and a [run] of clubs, 3, 4, 5, on a later turn. Then she [lays off|layoff] a {6C} on her run, and melds her last cards to go out.' });
     steps.push({ title: 'Counting a basic hand', label: 'Ben and Cy still hold:', cards: left.Ben.concat(left.Cy), totals: basic.points,
       lines: [{ who: 'Ana', what: 'Ben holds ' + vals.Ben + ', Cy holds ' + vals.Cy, points: basic.points.Ana }],
       text: 'Ana went out first. Ben still holds a king (10), a 7 and a 2: ' + vals.Ben + '. Cy holds an ace (1) and a 5: ' + vals.Cy + '. Ana scores all of it: ' + basic.points.Ana + '. Ben and Cy score nothing.' });
@@ -156,10 +162,10 @@
   var GLOSSARY = {
     meld: { word: 'Meld', means: 'Cards laid face up on the table as a set or a run.' },
     set: { word: 'Set', means: 'Three or four cards of the same rank, such as {7H} {7S} {7D}.' },
-    run: { word: 'Run', means: 'Three or more cards in order in one suit, such as {3C} {4C} {5C}. The ace is low: A 2 3 is a run, Q K A is not.' },
+    run: { word: 'Run', means: 'Three or more cards in order in one suit, such as {3C} {4C} {5C}. In basic and Gin Rummy the ace is low only: A 2 3 is a run, Q K A is not. In Rummy 500 the ace can also be high (Q K A), but a run cannot go round the corner (K A 2).' },
     layoff: { word: 'Lay off', means: 'Add a card to a meld already on the table, such as a {6C} on {3C} {4C} {5C}.' },
     stock: { word: 'Stock', means: 'The face-down pile you draw from.' },
-    discard: { word: 'Discard pile', means: 'The face-up pile. Each turn ends by putting one card on it.' },
+    discard: { word: 'Discard pile', means: 'The face-up pile. Each turn ends by putting one card on it, unless you go out with no card left.' },
     deadwood: { word: 'Deadwood', means: 'In Gin Rummy, the cards in your hand that are not in a meld, counted by their points.' },
     knock: { word: 'Knock', means: 'In Gin Rummy, ending the hand when your deadwood is 10 or less.' },
     gin: { word: 'Gin', means: 'Ending a Gin Rummy hand with every card in a meld: no deadwood at all.' },
@@ -170,33 +176,34 @@
     pages: [
       { title: 'The idea', body: [
         'Rummy is about collecting cards into groups, called [melds|meld]: a [set] of the same rank, or a [run] in one suit.',
-        'The first player to meld every card goes out and wins the hand. Points come from the cards the others are still holding.',
+        'In basic Rummy, the first player to meld every card goes out and wins the hand, scoring the cards the others still hold. Gin Rummy and Rummy 500 count a little differently: see their pages.',
         'There are many kinds. Card Night has three: basic Rummy, Gin Rummy for two, and Rummy 500. You choose one when you start a game.'
       ] },
       { title: 'What you need', body: [
         'One ordinary deck of 52 cards. Rummy 500 adds the two jokers.',
         'Card points, for counting what is left in a hand:',
-        { points: [['Ace', '1 (15 in Rummy 500)'], ['2 to 9', 'their number'], ['10, jack, queen, king', '10'], ['Joker (Rummy 500)', '15']] },
-        'The ace is low in a run: A 2 3 is a run, Q K A is not.'
+        { points: [['Ace', '1. Rummy 500: 15, or 1 when laid down in A 2 3'], ['2 to 9', 'their number'], ['10, jack, queen, king', '10'], ['Joker (Rummy 500)', '15']] },
+        'In basic and Gin Rummy the ace is low in a run: A 2 3, never Q K A. In Rummy 500 it can be low or high.'
       ] },
       { title: 'The deal', body: [
         { list: [
           'Basic Rummy: two players get 10 cards each, three or four get 7, five or six get 6.',
-          'Gin Rummy: two players, 10 cards each.',
+          'Gin Rummy: two players, 10 cards each. The winner of each hand deals the next.',
           'Rummy 500: two players get 13 cards each, three or four get 7.'
         ] },
         'Turn the next card face up to start the [discard pile|discard]. The rest, face down, is the [stock].',
-        'The deal moves one player to the left each hand.'
+        'In basic Rummy and Rummy 500, the deal moves one player to the left each hand.'
       ] },
       { title: 'Your turn', body: [
         'Every turn has three parts:',
         { list: [
           'Draw one card: the top of the [stock], or the top of the [discard pile|discard].',
-          'If you can, lay down a [meld], or [lay off|layoff] cards on melds already on the table.',
+          'If you can, lay down one [meld], and [lay off|layoff] any cards you can on melds already on the table. (Some tables allow more than one meld a turn.)',
           'Discard one card face up. If you took the top discard, you cannot throw that same card back.'
         ] },
         'In basic Rummy you go out when your last card is melded or laid off. You do not need a card left to discard.',
-        'If the stock runs out, turn the discard pile over, without shuffling, to make a new stock.'
+        'Basic Rummy: if the stock runs out, turn the discard pile over, without shuffling, to make a new stock.',
+        'Gin Rummy is different: nothing is laid down until someone knocks. See the Gin Rummy page.'
       ] },
       { title: 'Scoring a hand', body: [
         'Basic Rummy: the player who went out scores the points of every card still in the other players\' hands.',
@@ -206,19 +213,22 @@
       ] },
       { title: 'Gin Rummy', body: [
         'Two players, 10 cards each. Melds stay in your hand until the end.',
-        'When the cards not in your melds, your [deadwood], add up to 10 or less, you may [knock]: lay your hand down. The other player then lays down their melds and may lay off cards on yours.',
+        'When the cards not in your melds, your [deadwood], add up to 10 or less, you may [knock]: put your last card face down on the discard pile and lay your hand down. The other player then lays down their melds and may lay off cards on yours.',
+        'Knocking with no deadwood at all is [gin].',
         { points: [['Knock: the difference in deadwood', 'to the knocker'], ['[Undercut]: the other player has the same or less', 'the difference + 10 to them'], ['[Gin]: no deadwood at all', '20 + the other\'s deadwood']] },
+        'If only two cards are left in the stock and nobody has knocked, the hand is cancelled. Nobody scores, and the same dealer deals again. There is nothing to enter in the app.',
         'First to 100 wins. Then each player adds 20 for every hand they won, and the winner adds 100, or 200 if the other player scored nothing.'
       ] },
       { title: 'Rummy 500', body: [
         'Played with the two jokers, which can stand for any card.',
         'You may take a card from deep in the discard pile, picking up every card above it too, as long as you meld that card straight away.',
         'You may lay off on anyone\'s melds; the cards still score for you.',
+        'A hand ends when someone has no cards left, or when the stock is empty and the next player does not want the discard.',
         'At the end of each hand, everyone scores the points they laid down, less the points still in their hand. A score can go below zero.',
         'When someone reaches 500, the highest score wins. Level at the top: play another hand.'
       ] },
       { title: 'Winning', body: [
-        'Basic Rummy and Gin Rummy: first to 100. Rummy 500: first to 500, highest wins.',
+        'Basic Rummy and Gin Rummy: first to 100. Rummy 500: once anyone reaches 500, the highest score wins.',
         'Next, see melds, then how a hand is counted in each kind.'
       ] }
     ]
@@ -232,7 +242,7 @@
     var el = ctx.el, state = ctx.state, ui = ctx.ui, result = score(state), over = result.winner !== null, box = el('div');
     var P = state.players, kind = state.kind;
     function name(p) { return ctx.player(p).name; }
-    if (!ui.hand || ui.handFor !== state.hands.length) { ui.hand = { left: {}, down: {} }; ui.handFor = state.hands.length; }
+    if (!ui.hand || ui.handFor !== state.hands.length) { ui.hand = { left: {}, down: {} }; ui.handFor = state.hands.length; ui.why = null; }
     var hand = ui.hand;
     function numberBox(label, value, set) {
       var input = el('input', { type: 'number', inputMode: 'numeric', min: '0', value: value === undefined ? '' : String(value), label: label, class: 'pts' });
@@ -267,7 +277,7 @@
     if (!over) {
       var card = el('section', { class: 'card' });
       card.appendChild(el('div', { class: 'step' }, [el('span', { class: 'step-now', text: 'At the end of the hand' }),
-        el('span', { class: 'small', text: 'Card points: ace ' + (kind === '500' ? '15' : '1') + ', 2 to 9 their number, 10 and picture cards 10' + (kind === '500' ? ', joker 15' : '') + '.' })]));
+        el('span', { class: 'small', text: 'Card points: ace ' + (kind === '500' ? '15 (1 when laid down in A 2 3)' : '1') + ', 2 to 9 their number, 10 and picture cards 10' + (kind === '500' ? ', joker 15' : '') + '.' })]));
       if (kind === 'basic') {
         card.appendChild(el('div', { class: 'cap filter-cap', text: 'Who went out?' }));
         var row = el('div', { class: 'row' });
@@ -339,6 +349,7 @@
       { value: 'basic', label: 'Rummy', help: 'The classic: go out first and score the cards left in everyone else\'s hands. Two to six players.' },
       { value: 'gin', label: 'Gin Rummy', help: 'For two. Knock when your loose cards add up to 10 or less, or go gin with none at all.' },
       { value: '500', label: 'Rummy 500', help: 'Everyone scores what they lay down, less what they hold. Take cards from deep in the discard pile. Two to four players.' }] }],
+    nameFor: function (opts) { return KINDS[opts.kind] ? KINDS[opts.kind].name : 'Rummy'; },
     playersFor: function (opts) { return opts.kind === 'gin' ? [2, 2] : opts.kind === '500' ? [2, 4] : [2, 6]; },
     logic: logic,
     newGame: newGame,

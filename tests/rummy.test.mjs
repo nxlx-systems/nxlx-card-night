@@ -38,6 +38,7 @@ test('Gin Rummy: knock wins the difference; undercut is the difference plus 10; 
 test('Gin Rummy: a knock needs 10 or less; the game adds 20 a hand won and 100 (200 for a shutout)', () => {
   let g = L.newGame(['a', 'b'], { kind: 'gin' });
   assert.equal(L.check(g, { knocker: 'a', knocker_dw: 11, defender: 20 }).ok, false);
+  assert.equal(L.check(g, { knocker: 'a', knocker_dw: 0, defender: 0 }).ok, false, 'a knock with no deadwood is gin');
   g = L.addHand(g, { knocker: 'a', gin: true, defender: 40 });   // 60
   g = L.addHand(g, { knocker: 'a', gin: true, defender: 30 });   // 110: game
   const s = L.score(g);
