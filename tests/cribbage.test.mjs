@@ -1,0 +1,204 @@
+// Cribbage scoring rules. Expected values follow the standard rules as given by the
+// American Cribbage Congress and pagat.com. Run with: node --test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const game = require('../games/cribbage.js');
+const L = game.logic;
+
+const S = 0, H = 1, D = 2, C = 3;
+const card = (r, s) => ({ r, s });
+const count = (hand, starter, crib = false) => L.countHand(hand, starter, crib);
+
+test('the best possible hand counts 29', () => {
+  const res = count([card(5, S), card(5, H), card(5, C), card(11, D)], card(5, D));
+  assert.equal(res.total, 29);
+  assert.equal(res.lines.filter((l) => l.what.startsWith('Fifteen')).length, 8);
+  assert.equal(res.lines.filter((l) => l.what.startsWith('Pair')).length, 6);
+  assert.ok(res.lines.some((l) => l.what.includes('nobs')));
+});
+
+test('a hand with nothing counts 0', () => {
+  assert.equal(count([card(2, S), card(4, H), card(6, S), card(8, H)], card(10, D)).total, 0);
+});
+
+test('fifteens: every combination that adds to 15 scores 2', () => {
+  // 7 + 8 twice
+  assert.equal(count([card(7, S), card(8, H), card(8, D), card(1, C)], card(13, S)).total, 2 + 2 + 2);
+  // face cards count 10
+  assert.equal(count([card(13, S), card(5, H), card(2, D), card(7, C)], card(4, S)).total, 2);
+});
+
+test('pairs: three of a kind is three pairs, four of a kind is six', () => {
+  assert.equal(count([card(9, S), card(9, H), card(9, D), card(2, C)], card(13, S)).total, 6);
+  assert.equal(count([card(9, S), card(9, H), card(9, D), card(9, C)], card(13, S)).total, 12);
+});
+
+test('runs: only the longest run counts, once for each way of making it', () => {
+  // run of 3, plus two fifteens (A 2 3 9, and 2 3 K)
+  assert.equal(count([card(1, S), card(2, H), card(3, D), card(9, C)], card(13, S)).total, 3 + 2 + 2);
+  // run of 5, not also runs of 3 and 4
+  const five = count([card(9, S), card(10, H), card(11, D), card(12, C)], card(13, S));
+  assert.equal(five.lines.filter((l) => l.what.startsWith('Run')).length, 1);
+  assert.equal(five.total, 5);
+  // double run of 3: 7 7 8 9 = two runs (6) + pair (2) + fifteens 7+8 twice (4)
+  assert.equal(count([card(7, S), card(7, H), card(8, D), card(9, C)], card(13, S)).total, 12);
+  // double double run: 7 7 8 8 9 = four runs (12) + two pairs (4) + four fifteens (8)
+  assert.equal(count([card(7, S), card(7, H), card(8, S), card(8, H)], card(9, D)).total, 24);
+});
+
+test('a run needs neighbouring ranks: queen king ace is not a run', () => {
+  assert.equal(count([card(12, S), card(13, H), card(1, D), card(7, C)], card(9, S)).total, 0);
+});
+
+test('flush: four in the hand counts 4, with the starter 5', () => {
+  assert.equal(count([card(2, S), card(4, S), card(6, S), card(8, S)], card(10, D)).total, 4);
+  assert.equal(count([card(2, S), card(4, S), card(6, S), card(8, S)], card(10, S)).total, 5);
+});
+
+test('flush in the crib only counts when all five match', () => {
+  assert.equal(count([card(2, S), card(4, S), card(6, S), card(8, S)], card(10, D), true).total, 0);
+  assert.equal(count([card(2, S), card(4, S), card(6, S), card(8, S)], card(10, S), true).total, 5);
+});
+
+test('three hand cards matching the starter suit is not a flush', () => {
+  assert.equal(count([card(2, S), card(4, S), card(6, S), card(8, H)], card(10, S)).total, 0);
+});
+
+test('his nobs: the jack must be in the hand and match the starter suit', () => {
+  assert.equal(count([card(11, H), card(2, S), card(6, D), card(8, C)], card(12, H)).total, 1);
+  assert.equal(count([card(11, S), card(2, S), card(6, D), card(8, C)], card(12, H)).total, 0);
+  // a jack as the starter is not nobs
+  assert.equal(count([card(2, H), card(4, S), card(6, D), card(8, C)], card(11, H)).total, 0);
+});
+
+test('every line carries a reason and the lines add up to the total', () => {
+  const res = count([card(4, S), card(5, H), card(6, D), card(6, C)], card(5, S));
+  assert.equal(res.lines.reduce((s, l) => s + l.points, 0), res.total);
+  assert.ok(res.lines.every((l) => typeof l.what === 'string' && l.what.length > 3 && l.points > 0));
+  assert.equal(res.total, 24); // 4 5 5 6 6: four runs of 3 (12), two pairs (4), four fifteens 4+5+6 (8)
+});
+
+test('impossible hand scores are flagged', () => {
+  for (const n of [19, 25, 26, 27, 30, -1]) assert.ok(L.oddHandScore(n), String(n));
+  for (const n of [0, 1, 12, 18, 20, 24, 28, 29]) assert.equal(L.oddHandScore(n), null, String(n));
+});
+
+test('numbers outside 0 to 29, and fractions, can never be saved as a hand', () => {
+  for (const n of [-1, 30, 500, 2.5, NaN]) assert.equal(L.impossibleHandScore(n), true, String(n));
+  for (const n of [0, 19, 29]) assert.equal(L.impossibleHandScore(n), false, String(n));
+});
+
+test('across a wide sample of every possible hand, no score is impossible and none passes 29', () => {
+  const deck = [];
+  for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) deck.push(card(r, s));
+  const seen = new Set();
+  let n = 0, tried = 0;
+  for (let a = 0; a < 52; a++) for (let b = a + 1; b < 52; b++) for (let c = b + 1; c < 52; c++)
+    for (let d = c + 1; d < 52; d++) for (let e = d + 1; e < 52; e++) {
+      if (n++ % 53) continue;                       // every 53rd combination, rotating which card is the starter
+      const five = [deck[a], deck[b], deck[c], deck[d], deck[e]];
+      const at = tried++ % 5;
+      const starter = five[at], hand = five.filter((_, i) => i !== at);
+      for (const crib of [false, true]) {
+        const res = L.countHand(hand, starter, crib);
+        seen.add(res.total);
+        assert.equal(res.lines.reduce((s, l) => s + l.points, 0), res.total);
+      }
+    }
+  assert.ok(tried > 40000);
+  for (const bad of [19, 25, 26, 27]) assert.ok(!seen.has(bad), 'a hand counted ' + bad);
+  assert.ok(Math.max(...seen) <= 29);
+});
+
+test('a new game starts at zero with the chosen dealer', () => {
+  const g = L.newGame(['a', 'b'], { dealer: 1 });
+  assert.deepEqual(L.score(g).totals, { a: 0, b: 0 });
+  assert.equal(L.score(g).winner, null);
+  assert.equal(g.dealer, 1);
+  assert.equal(g.stage, 'play');
+});
+
+test('entries add up per player and undo removes the last one', () => {
+  let g = L.newGame(['a', 'b']);
+  g = L.addEntry(g, { p: 'a', pts: 2, why: 'Fifteen', kind: 'play' });
+  g = L.addEntry(g, { p: 'b', pts: 6, why: 'Hand counted', kind: 'hand' });
+  g = L.addEntry(g, { p: 'a', pts: 1, why: 'Go', kind: 'play' });
+  assert.deepEqual(L.score(g).totals, { a: 3, b: 6 });
+  g = L.undo(g);
+  assert.deepEqual(L.score(g).totals, { a: 2, b: 6 });
+  assert.equal(L.undo(L.newGame(['a', 'b'])).entries.length, 0);
+});
+
+test('adding an entry never changes the earlier state', () => {
+  const g = L.newGame(['a', 'b']);
+  const g2 = L.addEntry(g, { p: 'a', pts: 2, why: 'Pair', kind: 'play' });
+  assert.equal(g.entries.length, 0);
+  assert.equal(g2.entries.length, 1);
+});
+
+test('entries for someone not in the game are ignored', () => {
+  const g = L.addEntry(L.newGame(['a', 'b']), { p: 'zed', pts: 5, why: 'x', kind: 'play' });
+  assert.equal(g.entries.length, 0);
+});
+
+function gameAt(a, b) {
+  let g = L.newGame(['a', 'b']);
+  const add = (p, n) => { while (n > 0) { const k = Math.min(n, 29); g = L.addEntry(g, { p, pts: k, why: 'test', kind: 'manual' }); n -= k; } };
+  add('a', a); add('b', b);
+  return g;
+}
+
+test('first to 121 wins, the total stops at 121, and nothing after counts', () => {
+  let g = gameAt(119, 100);
+  assert.equal(L.score(g).winner, null);
+  g = L.addEntry(g, { p: 'a', pts: 6, why: 'Hand counted', kind: 'hand' });
+  const res = L.score(g);
+  assert.equal(res.winner, 'a');
+  assert.equal(res.totals.a, 121);
+  const after = L.addEntry(g, { p: 'b', pts: 29, why: 'late', kind: 'hand' });
+  assert.equal(after.entries.length, g.entries.length);
+});
+
+test('the player who reaches 121 first wins even if another could pass it later', () => {
+  let g = gameAt(120, 120);
+  g = L.addEntry(g, { p: 'b', pts: 1, why: 'Go', kind: 'play' });
+  assert.equal(L.score(g).winner, 'b');
+});
+
+test('skunk under 91, double skunk under 61, neither at 91 or more', () => {
+  const win = (loser) => L.score(L.addEntry(gameAt(120, loser), { p: 'a', pts: 1, why: 'Go', kind: 'play' }));
+  assert.equal(win(95).skunk, null);
+  assert.equal(win(91).skunk, null);
+  assert.equal(win(90).skunk, 'skunk');
+  assert.equal(win(61).skunk, 'skunk');
+  assert.equal(win(60).skunk, 'double skunk');
+});
+
+test('undoing the winning entry reopens the game', () => {
+  let g = L.addEntry(gameAt(120, 50), { p: 'a', pts: 1, why: 'Go', kind: 'play' });
+  assert.equal(L.score(g).winner, 'a');
+  g = L.undo(g);
+  assert.equal(L.score(g).winner, null);
+});
+
+test('the deal passes to the next player each hand and wraps round', () => {
+  let g = L.newGame(['a', 'b', 'c'], { dealer: 1 });
+  g = L.nextHand(g); assert.equal(g.dealer, 2); assert.equal(g.hand, 2); assert.equal(g.stage, 'play');
+  g = L.nextHand(g); assert.equal(g.dealer, 0);
+});
+
+test('hands are counted left of the dealer first, the dealer last, then the crib', () => {
+  let g = L.newGame(['a', 'b', 'c'], { dealer: 0 });
+  assert.deepEqual(L.showOrder(g).map((o) => o.p + ':' + o.kind), ['b:hand', 'c:hand', 'a:hand', 'a:crib']);
+  g = L.addEntry(g, { p: 'b', pts: 4, why: 'Hand counted', kind: 'hand' });
+  assert.deepEqual(L.showOrder(g).map((o) => o.done), [true, false, false, false]);
+  g = L.nextHand(g);
+  assert.deepEqual(L.showOrder(g).map((o) => o.done), [false, false, false, false]);
+});
+
+test('the game module has the parts the shell needs', () => {
+  for (const key of ['id', 'name', 'tagline', 'players', 'minutes', 'dataVersion', 'newGame', 'score', 'screen']) assert.ok(game[key] !== undefined, key);
+  assert.equal(game.id, 'cribbage');
+});

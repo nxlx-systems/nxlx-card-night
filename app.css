@@ -1,0 +1,84 @@
+/* Card Night Scorekeeper. The look follows Phase 10 Scorekeeper: warm paper, rounded cards, system font. */
+:root{
+  --bg:#f4f1ea; --card:#fffdf8; --ink:#1c1d22; --muted:#6b6a66; --line:#e2ddd2; --field-line:#8f8a80;
+  --accent:#bf3a24; --accent-ink:#fff; --good:#267a4d; --gold:#8a6400; --red:#b3261e; --press:#efe9dc;
+  --gl:max(16px, env(safe-area-inset-left), calc((100% - 720px) / 2));
+  --gr:max(16px, env(safe-area-inset-right), calc((100% - 720px) / 2));
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#14161c; --card:#1e2129; --ink:#f1efe9; --muted:#a3a199; --line:#2e323c; --field-line:#6f7684;
+    --accent:#ff6a4d; --accent-ink:#1c1d22; --good:#4cc283; --gold:#e8b53a; --red:#ff8a80; --press:#2a2e38; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px)}
+button,input{font:inherit;color:inherit;touch-action:manipulation}
+header{display:flex;align-items:center;gap:10px;padding:14px var(--gr) 6px var(--gl)}
+h1{font-size:1.45rem;line-height:1.2;margin:0;overflow-wrap:anywhere}
+h1:focus{outline:none}
+h2{font-size:1.15rem;line-height:1.25;margin:0 0 6px}
+p{margin:6px 0}
+main{padding:6px var(--gr) 0 var(--gl)}
+footer{padding:20px var(--gr) 0 var(--gl);color:var(--muted);font-size:.8rem;text-align:center}
+.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 12px}
+.cap{font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.shelf-cap{margin:16px 4px 8px}
+.small{font-size:.9rem;color:var(--muted)}
+.num,.player-score{font-variant-numeric:tabular-nums}
+
+button{min-height:44px;padding:8px 14px;background:var(--card);border:1px solid var(--field-line);border-radius:12px;font-weight:600;cursor:pointer}
+button:active{background:var(--press)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);min-height:50px}
+button.wide{display:block;width:100%;margin-top:10px}
+button.quiet{border-color:transparent;background:none;color:var(--muted);text-decoration:underline;margin-top:6px}
+button.back{min-height:40px;padding:6px 12px}
+button[aria-pressed="true"]{background:var(--press);border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+input{min-height:44px;padding:8px 12px;background:var(--card);border:1px solid var(--field-line);border-radius:12px;min-width:0;flex:1}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.row.add{flex-wrap:nowrap}
+.chip{display:inline-flex;align-items:center;gap:8px;max-width:100%;text-align:left;overflow-wrap:anywhere}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none}
+.tag{display:inline-block;font-size:.72rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border:1px solid var(--field-line);border-radius:999px;padding:1px 8px;margin-left:8px;color:var(--muted)}
+
+.game-card{display:grid;gap:4px;cursor:pointer;border-color:var(--line);font-weight:400}
+.game-name{font-size:1.2rem;font-weight:700}
+.facts{font-size:.85rem;color:var(--muted)}
+.resume{border-color:var(--accent)}
+.notice,.warn{color:var(--red);font-weight:600}
+.notice{margin:6px var(--gr) 6px var(--gl);padding:12px;border:2px solid var(--red);border-radius:12px;background:var(--card)}
+.warn{margin-top:8px}
+
+.banner{background:var(--card);border:2px solid var(--good);border-radius:16px;padding:16px;margin:0 0 12px}
+.banner-title{font-size:1.35rem;font-weight:800;overflow-wrap:anywhere}
+
+.player{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"dot name score" "dot left score" "track track track";column-gap:10px;align-items:center;width:100%;text-align:left;margin:0 0 8px;padding:12px;border-color:var(--line);font-weight:400}
+.player .dot{grid-area:dot}
+.player-name{grid-area:name;font-weight:700;min-width:0;overflow-wrap:anywhere}
+.player-left{grid-area:left;font-size:.85rem;color:var(--muted)}
+.player-score{grid-area:score;font-size:1.9rem;font-weight:700}
+.track{grid-area:track;display:block;height:4px;border-radius:2px;background:var(--line);margin-top:8px;overflow:hidden}
+.track-fill{display:block;height:4px}
+
+.step{display:grid;gap:2px;margin:0 0 12px;padding:0 0 12px;border-bottom:1px solid var(--line)}
+.step-now{font-weight:800;color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left}
+.line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+ul.plain{list-style:none;margin:8px 0 0;padding:0}
+ul.plain li{overflow-wrap:anywhere}
+.reasons{padding:0 0 8px}
+details{margin-top:10px}
+summary{cursor:pointer;font-weight:600;color:var(--muted);min-height:32px;padding:4px 0}
+details ul.plain li{padding:4px 0}
+
+.slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0}
+.slot{min-height:64px;padding:2px;font-size:.8rem;font-weight:600;color:var(--muted);border-style:dashed}
+.slot.filled{font-size:1.1rem;color:var(--ink);border-style:solid}
+.ranks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.ranks button,.suits button{padding:0}
+.suits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.red{color:var(--red)}
+@media (prefers-reduced-motion: no-preference){ .track-fill{transition:width .2s} }
