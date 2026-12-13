@@ -53,13 +53,34 @@
     return found || { id: id, name: 'Someone', color: '#888888' };
   }
   function addPlayer(name) {
-    name = name.trim().slice(0, 24);
-    if (!name) return null;
+    name = cleanName(name);
+    if (!name || nameTaken(name)) return null;   // two players never share a name
     var data = players();
-    var p = { id: newId(), name: name, color: COLOURS[data.list.length % COLOURS.length] };
+    /* The first colour nobody on the list is using, so new players stand apart. */
+    var used = data.list.filter(function (x) { return !x.hidden; }).map(function (x) { return x.color; });
+    var free = COLOURS.filter(function (c) { return used.indexOf(c) < 0; })[0];
+    var p = { id: newId(), name: name, color: free || COLOURS[data.list.length % COLOURS.length] };
     data.list.push(p);
     write('players', data);
     return p;
+  }
+
+
+  /* Rename, recolour and remove. A removed player is hidden, not deleted, so old games keep their name. */
+  function changePlayer(id, change) {
+    var data = players();
+    data.list.forEach(function (p) { if (p.id === id) change(p); });
+    write('players', data);
+  }
+  function activePlayers() { return players().list.filter(function (p) { return !p.hidden; }); }
+  function cleanName(name) { return String(name || '').trim().replace(/\s+/g, ' ').slice(0, 24); }
+  function nameTaken(name, exceptId) {
+    var n = cleanName(name).toLowerCase();
+    return activePlayers().some(function (p) { return p.id !== exceptId && p.name.toLowerCase() === n; });
+  }
+  function displayName(record, id) {
+    var known = players().list.some(function (p) { return p.id === id; });
+    return known ? player(id).name : ((record.names || [])[record.players.indexOf(id)] || 'Someone');
   }
 
   /* ---------- saved games: any number in progress for each kind of game ---------- */
@@ -253,6 +274,141 @@
     ]));
   }
 
+
+  /* ---------- players ---------- */
+  function playersPage() {
+    var list = activePlayers();
+    var box = el('section', { class: 'card' }, [el('h2', { text: 'Players' }),
+      el('p', { class: 'small', text: 'One list for every game. A new name or colour shows everywhere, past games included.' })]);
+    if (!list.length) box.appendChild(el('p', { class: 'small', text: 'No players yet. Add the first one below.' }));
+    list.forEach(function (p) {
+      var row = el('div', { class: 'person' });
+      if (ui.editing === p.id) {
+        var input = el('input', { type: 'text', maxLength: 24, value: ui.draft !== undefined ? ui.draft : p.name, label: 'New name for ' + p.name, autocomplete: 'off' });
+        input.addEventListener('input', function () { ui.draft = input.value; });
+        function save() {
+          var name = cleanName(input.value);
+          if (!name) { ui.problem = 'A name cannot be empty.'; draw(); return; }
+          if (nameTaken(name, p.id)) { ui.problem = 'Someone is already called ' + name + '. Add a letter to tell them apart.'; ui.draft = input.value; draw(); return; }
+          changePlayer(p.id, function (x) { x.name = name; });
+          ui.editing = null; ui.draft = undefined; ui.problem = null; ui.justEdited = p.id; ui.focusWanted = true; draw();
+        }
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') save(); });
+        row.appendChild(el('div', { class: 'row add' }, [input, el('button', { text: 'Save', on: save }),
+          el('button', { class: 'quiet', text: 'Cancel', on: function () { ui.editing = null; ui.draft = undefined; ui.problem = null; ui.justEdited = p.id; ui.focusWanted = true; draw(); } })]));
+        if (ui.problem) row.appendChild(el('p', { class: 'warn', role: 'alert', text: ui.problem }));
+        row.appendChild(el('div', { class: 'cap', text: 'Colour' }));
+        row.appendChild(el('div', { class: 'row swatches' }, COLOURS.map(function (c, i) {
+          return el('button', { class: 'swatch', pressed: p.color === c, label: 'Colour ' + (i + 1) + (p.color === c ? ', chosen' : ''), style: 'background:' + c,
+            on: function () { changePlayer(p.id, function (x) { x.color = c; }); draw(); } });
+        })));
+        var asking = ui.removing === p.id;
+        row.appendChild(el('div', null, [
+          asking ? el('button', { class: 'quiet', text: 'Keep ' + p.name, on: function () { ui.removing = null; draw(); } })
+            : el('button', { class: 'quiet', text: 'Remove ' + p.name, on: function () { ui.removing = p.id; draw(); } }),
+          asking ? el('button', { class: 'quiet', text: 'Yes, remove ' + p.name, on: function () {
+            changePlayer(p.id, function (x) { x.hidden = true; }); ui.removing = null; ui.editing = null; paint(); title.focus({ preventScroll: true });
+          } }) : null,
+          asking ? el('p', { class: 'warn', role: 'alert', text: p.name + ' leaves the list. Their past games and any game in progress keep their name.' }) : null
+        ]));
+      } else {
+        row.appendChild(el('div', { class: 'line person-line' }, [
+          el('span', { class: 'chip-like' }, [el('span', { class: 'dot', style: 'background:' + p.color }), el('span', { text: p.name })]),
+          el('button', { class: ui.justEdited === p.id ? 'focus-here' : null, text: 'Change', label: 'Change ' + p.name, on: function () { ui.editing = p.id; ui.draft = undefined; ui.problem = null; ui.removing = null; draw(); } })
+        ]));
+      }
+      box.appendChild(row);
+    });
+    var add = el('input', { type: 'text', maxLength: 24, placeholder: 'Name', label: 'New player name', autocomplete: 'off', value: ui.newName || '' });
+    add.addEventListener('input', function () { ui.newName = add.value; if (ui.addProblem) { ui.addProblem = null; draw(); } });
+    function addOne() {
+      var name = add.value.trim();
+      if (!name) return;
+      if (!addPlayer(name)) { ui.addProblem = 'Someone is already called ' + cleanName(name) + '.'; draw(); return; }
+      ui.newName = ''; ui.addProblem = null; draw();
+    }
+    add.addEventListener('keydown', function (e) { if (e.key === 'Enter') addOne(); });
+    box.appendChild(el('div', { class: 'row add' }, [add, el('button', { text: 'Add player', on: addOne })]));
+    if (ui.addProblem) box.appendChild(el('p', { class: 'warn', role: 'alert', text: ui.addProblem }));
+    main.appendChild(box);
+  }
+
+  /* ---------- history ---------- */
+  function historyPage() {
+    var all = read('history', { v: 1, list: [] }).list.filter(function (r) { return r && typeof r.game === 'string' && r.game && Array.isArray(r.players) && r.totals; }).slice().reverse();
+    var f = ui.filter || (ui.filter = { game: null, player: null });
+    var gameList = [], peopleList = [];
+    all.forEach(function (r) {
+      if (gameList.indexOf(r.game) < 0) gameList.push(r.game);
+      r.players.forEach(function (p) { if (peopleList.indexOf(p) < 0) peopleList.push(p); });
+    });
+    if (!all.length) {
+      main.appendChild(el('section', { class: 'card' }, [el('h2', { text: 'No finished games yet' }),
+        el('p', { class: 'small', text: 'When a game ends with a winner, it lands here with the final scores.' })]));
+      return;
+    }
+    var shown = all.filter(function (r) { return (!f.game || r.game === f.game) && (!f.player || r.players.indexOf(f.player) >= 0); });
+    function gameName(id) { return games[id] ? games[id].name : id.charAt(0).toUpperCase() + id.slice(1); }
+    function chips(label, items, key, nameOf) {
+      var row = el('div', { class: 'row' });
+      [null].concat(items).forEach(function (it) {
+        row.appendChild(el('button', { class: 'chip', pressed: f[key] === it, text: it === null ? 'All' : nameOf(it), label: label + ': ' + (it === null ? 'all' : nameOf(it)),
+          on: function () { f[key] = it; draw(); } }));
+      });
+      return row;
+    }
+    /* A removed player is marked, so a new player with the same name is not mistaken for them. */
+    var nameFor = function (id) {
+      var r = all.filter(function (x) { return x.players.indexOf(id) >= 0; })[0];
+      var gone = players().list.some(function (p) { return p.id === id && p.hidden; });
+      return displayName(r, id) + (gone ? ' (removed)' : '');
+    };
+    var filters = el('section', { class: 'card' }, [el('div', { class: 'cap', text: 'Game' }), chips('Game', gameList, 'game', gameName),
+      el('div', { class: 'cap filter-cap', text: 'Player' }), chips('Player', peopleList, 'player', nameFor)]);
+    main.appendChild(filters);
+
+    /* win counts for what is shown */
+    var tally = {};
+    shown.forEach(function (r) {
+      r.players.forEach(function (p) { tally[p] = tally[p] || { played: 0, won: 0 }; tally[p].played++; });
+      if (tally[r.winner]) tally[r.winner].won++;
+    });
+    var order = Object.keys(tally).sort(function (a, b) { return tally[b].won - tally[a].won || tally[b].played - tally[a].played; });
+    var wins = el('section', { class: 'card' }, [el('div', { class: 'cap', text: 'Wins' + (f.game ? ' at ' + gameName(f.game) : '') })]);
+    order.forEach(function (p) {
+      wins.appendChild(el('div', { class: 'line' }, [
+        el('span', { class: 'chip-like' }, [el('span', { class: 'dot', style: 'background:' + player(p).color }), el('span', { text: nameFor(p) })]),
+        el('span', { class: 'num', text: tally[p].won + ' of ' + tally[p].played })
+      ]));
+    });
+    if (!order.length) wins.appendChild(el('p', { class: 'small', text: 'No games match.' }));
+    main.appendChild(wins);
+
+    main.appendChild(el('div', { class: 'cap shelf-cap', text: shown.length + (shown.length === 1 ? ' game' : ' games') }));
+    shown.forEach(function (r) {
+      var g = games[r.game], open = ui.openRecord === r.id;
+      var extra = g ? safely(function () { return g.score(r.detail); }, null) : null;
+      var scores = r.players.map(function (p) { return displayName(r, p) + ' ' + (r.totals[p] || 0); }).join(' · ');
+      var card = el('section', { class: 'card' }, [
+        el('div', { class: 'cap', text: gameName(r.game) + (when(r.ended) ? ' · ' + when(r.ended) : '') }),
+        el('h2', { text: r.players.indexOf(r.winner) < 0 ? 'No winner recorded' : displayName(r, r.winner) + ' won' + (extra && extra.skunk ? ', a ' + extra.skunk : '') }),
+        el('p', { class: 'match-scores', text: scores })
+      ]);
+      if (open && r.detail && Array.isArray(r.detail.entries)) {
+        var hands = r.detail.entries.reduce(function (m, e) { return Math.max(m, e.hand || 1); }, 1);
+        card.appendChild(el('p', { class: 'small', text: hands + (hands === 1 ? ' hand' : ' hands') + ', ' + r.detail.entries.length + ' scores' + (when(r.started) ? '. Started ' + when(r.started) : '') + '.' }));
+        r.players.forEach(function (p) {
+          var mine = r.detail.entries.filter(function (e) { return e.p === p; });
+          var play = mine.filter(function (e) { return e.kind === 'play'; }).reduce(function (s, e) { return s + e.pts; }, 0);
+          card.appendChild(el('div', { class: 'line' }, [el('span', { text: displayName(r, p) }), el('span', { class: 'small', text: play + ' in play, ' + (mine.reduce(function (s, e) { return s + e.pts; }, 0) - play) + ' from hands' })]));
+        });
+      }
+      card.appendChild(el('button', { class: 'quiet', 'aria-expanded': open ? 'true' : 'false', text: open ? 'Hide the details' : 'Show the details',
+        label: (open ? 'Hide the details of ' : 'Show the details of ') + gameName(r.game) + ', ' + scores + (when(r.ended) ? ', ' + when(r.ended) : ''), on: function () { ui.openRecord = open ? null : r.id; draw(); } }));
+      main.appendChild(card);
+    });
+  }
+
   /* ---------- views ---------- */
   function go(next) {
     /* Rules from a game keep the game screen as it was, half-tapped cards included. */
@@ -290,6 +446,8 @@
     else if (view.name === 'game') { title.textContent = games[view.id].name; gamePage(games[view.id]); }
     else if (view.name === 'setup') { title.textContent = 'New game'; setup(games[view.id]); }
     else if (view.name === 'score') { title.textContent = games[view.id].name; scoreScreen(games[view.id]); }
+    else if (view.name === 'players') { title.textContent = 'Players'; playersPage(); }
+    else if (view.name === 'history') { title.textContent = 'History'; historyPage(); }
     else if (view.name === 'learn') { title.textContent = 'Learn ' + games[view.id].name; learnPage(games[view.id]); }
   }
   function goBack() {
@@ -322,7 +480,7 @@
       el('p', { text: open ? open + (open === 1 ? ' game' : ' games') + ' in progress.' : 'No games in progress. Pick a game to start one.' })];
     if (last && Array.isArray(last.players) && last.totals) {
       var others = last.players.filter(function (p) { return p !== last.winner; }).map(function (p) { return last.totals[p] || 0; });
-      var who = (last.names || [])[last.players.indexOf(last.winner)] || player(last.winner).name;
+      var who = displayName(last, last.winner);
       var what = games[last.game] ? games[last.game].name : last.game;
       lines.push(el('p', { class: 'small', text: 'Last finished: ' + what + ', ' + who + ' won ' + (last.totals[last.winner] || 0) + ' to ' + others.join(' and ') + '.' }));
     }
@@ -351,6 +509,10 @@
       ]));
     });
     if (!gameIds.length) main.appendChild(el('p', { class: 'small', text: 'Loading the games…' }));
+    main.appendChild(el('div', { class: 'row pair more' }, [
+      el('button', { text: 'History', on: function () { go({ name: 'history' }); } }),
+      el('button', { text: 'Players', on: function () { go({ name: 'players' }); } })
+    ]));
   }
 
   function gamePage(g) {
@@ -369,7 +531,7 @@
   function setup(g) {
     var data = players(), s = slot(g.id);
     if (!ui.picked) {
-      ui.picked = s.last.filter(function (id) { return data.list.some(function (p) { return p.id === id; }); });
+      ui.picked = s.last.filter(function (id) { return data.list.some(function (p) { return p.id === id && !p.hidden; }); });
       ui.dealer = 0;
     }
     var min = g.players[0], max = g.players[1];
@@ -378,19 +540,24 @@
       el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Seats follow the order you tap.' })
     ]);
     var row = el('div', { class: 'row' });
-    data.list.forEach(function (p) {
+    data.list.filter(function (p) { return !p.hidden; }).forEach(function (p) {
       var at = ui.picked.indexOf(p.id);
       row.appendChild(el('button', { class: 'chip', pressed: at >= 0, on: function () {
         if (at >= 0) ui.picked.splice(at, 1); else ui.picked.push(p.id);
         ui.dealer = 0; draw();
       } }, [el('span', { class: 'dot', style: 'background:' + p.color }), el('span', { text: p.name + (at >= 0 ? ' · seat ' + (at + 1) : '') })]));
     });
-    if (!data.list.length) row.appendChild(el('p', { class: 'small', text: 'No players yet. Add the first one below.' }));
+    if (!activePlayers().length) row.appendChild(el('p', { class: 'small', text: 'No players yet. Add the first one below.' }));
     who.appendChild(row);
     var input = el('input', { type: 'text', maxLength: 24, placeholder: 'Name', label: 'New player name', autocomplete: 'off' });
-    function add() { var p = addPlayer(input.value); if (p) { if (ui.picked.length < max) ui.picked.push(p.id); draw(); } }
+    function add() {
+      var p = addPlayer(input.value);
+      if (p) { ui.addProblem = null; if (ui.picked.length < max) ui.picked.push(p.id); draw(); }
+      else if (cleanName(input.value)) { ui.addProblem = 'Someone is already called ' + cleanName(input.value) + '. Tap their name above, or add a letter to tell them apart.'; draw(); }
+    }
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') add(); });
     who.appendChild(el('div', { class: 'row add' }, [input, el('button', { text: 'Add player', on: add })]));
+    if (ui.addProblem) who.appendChild(el('p', { class: 'warn', role: 'alert', text: ui.addProblem }));
     main.appendChild(who);
 
     var enough = ui.picked.length >= min && ui.picked.length <= max;
