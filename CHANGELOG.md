@@ -14,4 +14,7 @@ First build, not public.
 - A Rules button on the score screen opens the pages and brings you back to your game.
 - History of finished games, filtered by game and by player, with win counts.
 - A Players page: add, rename, recolour and remove. A new name shows everywhere, past games included, and a removed player keeps their past games.
+- More: back up to one file or as text, restore with a warning and a safety copy, check for updates, install steps for iPhone and iPad, Android and computers, and About with links to Phase 10 Scorekeeper and the NXLX shop.
+- Updates wait for Update now on the home page, download in full before switching, and save a safety copy first.
+- A failed save says so, with Back up now. A second window cannot save over a game changed in another.
 - Works offline once opened from its web address.
