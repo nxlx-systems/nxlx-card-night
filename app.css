@@ -113,4 +113,14 @@ button.term[aria-expanded="true"]{background:var(--press);box-shadow:none}
 .ex-cards{margin:6px 0}
 .row.pair button{flex:1}
 .row.tools{justify-content:flex-end;margin:0 0 8px}
+
+/* players and history */
+.more{margin:4px 0 0}
+.person{border-top:1px solid var(--line);padding:6px 0}
+.person-line{border-top:none}
+.chip-like{display:inline-flex;align-items:center;gap:8px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+.swatches{gap:10px}
+button.swatch{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:2px solid var(--card)}
+button.swatch[aria-pressed="true"]{box-shadow:0 0 0 3px var(--ink)}
+.filter-cap{margin-top:12px}
 @media (prefers-reduced-motion: no-preference){ .track-fill{transition:width .2s} }

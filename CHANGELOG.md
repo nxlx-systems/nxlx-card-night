@@ -12,4 +12,6 @@ First build, not public.
 - Counting the hands is a guided walk: each hand opens in the right order, then the crib.
 - Learn to play Cribbage: six short pages, card words you can tap to see what they mean, small card pictures, and one whole deal to step through with every point explained.
 - A Rules button on the score screen opens the pages and brings you back to your game.
+- History of finished games, filtered by game and by player, with win counts.
+- A Players page: add, rename, recolour and remove. A new name shows everywhere, past games included, and a removed player keeps their past games.
 - Works offline once opened from its web address.
