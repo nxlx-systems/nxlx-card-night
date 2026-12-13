@@ -143,7 +143,7 @@
 
   var logic = {
     RANKS: RANKS, SUITS: SUITS, PEG: PEG, TARGET: TARGET,
-    countHand: countHand, oddHandScore: oddHandScore, impossibleHandScore: impossibleHandScore, newGame: newGame, score: score,
+    countHand: countHand, pegPoints: pegPoints, exampleSteps: exampleSteps, oddHandScore: oddHandScore, impossibleHandScore: impossibleHandScore, newGame: newGame, score: score,
     addEntry: addEntry, undo: undo, setStage: setStage, nextHand: nextHand, setDealer: setDealer, showOrder: showOrder, progress: progress
   };
 
@@ -331,6 +331,154 @@
     }
   }
 
+
+  /* ---------- the play: points for the card just laid ---------- */
+  /* `laid` is every card laid since the count last went back to 0, oldest first. */
+  function pegPoints(laid) {
+    var lines = [], last = laid[laid.length - 1], k;
+    if (!last) return lines;
+    var countNow = laid.reduce(function (s, c) { return s + cardValue(c); }, 0);
+    if (countNow === 15) lines.push({ what: 'Fifteen', points: 2 });
+    if (countNow === 31) lines.push({ what: 'Thirty-one', points: 2 });
+    var same = 1;
+    for (k = laid.length - 2; k >= 0 && laid[k].r === last.r; k--) same++;
+    if (same === 2) lines.push({ what: 'Pair of ' + rankName(last) + 's', points: 2 });
+    if (same === 3) lines.push({ what: 'Three ' + rankName(last) + 's in a row', points: 6 });
+    if (same === 4) lines.push({ what: 'Four ' + rankName(last) + 's in a row', points: 12 });
+    for (k = laid.length; k >= 3; k--) {
+      var r = laid.slice(-k).map(function (c) { return c.r; }).sort(function (a, b) { return a - b; });
+      if (r.every(function (v, i) { return i === 0 || v === r[i - 1] + 1; })) { lines.push({ what: 'Run of ' + k, points: k }); break; }
+    }
+    return lines;
+  }
+  function parseCard(code) {
+    var m = /^(10|[2-9AJQK])([SHDC])$/.exec(code);
+    return { r: RANKS.indexOf(m[1]) + 1, s: 'SHDC'.indexOf(m[2]) };
+  }
+
+  /* ---------- the worked example: one deal between Ben and Ana ---------- */
+  var EXAMPLE = {
+    dealer: 'Ana', other: 'Ben',
+    hands: { Ben: ['4C', '5D', '6H', 'JS'], Ana: ['6D', '7C', '8D', '9C'] },
+    thrown: { Ben: ['KH', '2D'], Ana: ['QC', '10H'] },
+    starter: '5S',
+    play: [
+      { who: 'Ben', card: '4C', say: 'Ben leads, because Ana dealt. A 4 is a safe lead: no single card can take the count from 4 to 15.' },
+      { who: 'Ana', card: '6D', say: 'Ana lays a 6.' },
+      { who: 'Ben', card: '5D', say: 'Ben\'s 5 brings the count to exactly 15. The last three cards, 4, 6 and 5, also make a [run]: the order they were laid in does not matter.' },
+      { who: 'Ana', card: '7C', say: 'Ana\'s 7 makes the run longer: 4, 6, 5 and 7 are 4 5 6 7, a run of four.' },
+      { who: 'Ben', card: '6H', say: 'Ben lays his 6. The last three cards, 5, 7 and 6, make a run again.' },
+      { go: 'Ben', say: 'Ana holds an 8 and a 9. Either one would take the count past 31, so she says "[go]". Ben\'s last card is a jack, worth 10, so he cannot lay it either. Ben laid the last card, so he scores 1 for the go. The count goes back to 0.' },
+      { who: 'Ana', card: '8D', say: 'Ana starts the new count, because Ben laid the last card before it.' },
+      { who: 'Ben', card: 'JS', say: 'Ben lays his jack: 8 and 10 make 18.' },
+      { who: 'Ana', card: '9C', say: 'No points: 8, jack, 9 is not a run, because a run cannot have a gap.' },
+      { last: 'Ana', say: 'Ana laid the very last card of the play, so she scores 1.' }
+    ]
+  };
+  function exampleSteps() {
+    var totals = { Ben: 0, Ana: 0 }, steps = [], laid = [], table = [], starter = parseCard(EXAMPLE.starter);
+    function snap(step) { step.totals = { Ben: totals.Ben, Ana: totals.Ana }; steps.push(step); }
+    function add(who, lines) { lines.forEach(function (l) { l.who = who; totals[who] += l.points; }); return lines; }
+    snap({ title: 'The deal', scored: false, label: 'Ben keeps', cards: EXAMPLE.hands.Ben,
+      text: 'Ana [deals|dealer] six cards each. Ben keeps {4C} {5D} {6H} {JS}, which work well together, and puts {KH} {2D} into Ana\'s [crib]. Ana keeps {6D} {7C} {8D} {9C}, a long run, and puts {QC} {10H} into her own crib.' });
+    snap({ title: 'The starter', scored: false, cards: [EXAMPLE.starter],
+      text: 'Ben [cuts|cut] the deck and Ana turns up the top card: the [starter], {5S}. It is not a jack, so no one scores yet. Everyone counts the starter with their hand at the end.' });
+    EXAMPLE.play.forEach(function (p) {
+      if (p.card) {
+        laid.push(parseCard(p.card)); table.push(p.card);
+        var countNow = laid.reduce(function (s, c) { return s + cardValue(c); }, 0);
+        snap({ title: p.who + ' lays ' + ({ J: 'a jack', Q: 'a queen', K: 'a king', A: 'an ace', '8': 'an 8' }[p.card.slice(0, -1)] || 'a ' + p.card.slice(0, -1)), text: p.say, label: 'Laid since the count began:', cards: table.slice(), count: countNow, lines: add(p.who, pegPoints(laid)) });
+      } else if (p.go) {
+        snap({ title: 'Go', text: p.say, lines: add(p.go, [{ what: 'Go', points: 1 }]) });
+        laid = []; table = [];
+      } else {
+        snap({ title: 'Last card', text: p.say, lines: add(p.last, [{ what: 'Last card', points: 1 }]) });
+      }
+    });
+    function show(who, codes, isCrib, title, say) {
+      var res = countHand(codes.map(parseCard), starter, isCrib);
+      snap({ title: title, text: say, label: 'With the starter:', cards: codes.concat([EXAMPLE.starter]), lines: add(who, res.lines.map(function (l) { return { what: l.what, points: l.points }; })) });
+    }
+    show('Ben', EXAMPLE.hands.Ben, false, 'Ben counts his hand', 'Now the [show]. Ben did not deal, so he counts first. His four cards and the starter score a lot: two 5s, so every 15 can be made twice, and two runs.');
+    show('Ana', EXAMPLE.hands.Ana, false, 'Ana counts her hand', 'Ana counts next, because the dealer counts last. The starter turns her 6 7 8 9 into a run of five.');
+    show('Ana', EXAMPLE.thrown.Ben.concat(EXAMPLE.thrown.Ana), true, 'Ana counts the crib', 'Last, Ana turns over the crib and counts it with the starter, as a hand of her own. Each card worth 10 makes 15 with the 5.');
+    steps[steps.length - 1].text += ' After one deal it is Ben ' + totals.Ben + ', Ana ' + totals.Ana + '. Ben deals the next hand.';
+    return { intro: 'One whole deal between Ben and Ana, from the deal to the crib. Ana deals. Tap Next step to play it through.', steps: steps };
+  }
+
+  /* ---------- the learning pages, in our own words ---------- */
+  var GLOSSARY = {
+    dealer: { word: 'Dealer', means: 'The player who shares out the cards this hand. The deal moves one player to the left each hand. The dealer owns the crib.' },
+    crib: { word: 'Crib', means: 'A spare hand made of the cards the players put aside after the deal. It belongs to the dealer and is counted last.' },
+    cut: { word: 'Cut', means: 'Lift part of the deck off the top, so the card below can be turned over.' },
+    starter: { word: 'Starter', means: 'The card turned face up after the cut. It counts as a fifth card in every hand and in the crib.' },
+    heels: { word: 'His heels', means: 'When the starter is a jack, the dealer scores 2 straight away.' },
+    count: { word: 'Running count', means: 'The total of the cards laid so far in the play. It can never go past 31.' },
+    go: { word: 'Go', means: 'What you say when you cannot lay a card without taking the count past 31. The last player to lay a card scores 1.' },
+    fifteen: { word: 'Fifteen', means: 'Cards whose values add up to exactly 15, such as {7C} {8D}, or {5H} {KS}. Worth 2.' },
+    pair: { word: 'Pair', means: 'Two cards of the same rank, such as {9H} {9S}. Worth 2. A queen and a king are not a pair, even though both are worth 10.' },
+    run: { word: 'Run', means: 'Three or more cards in order, with no gaps, such as {3C} {4H} {5S}. Suits do not matter. Worth 1 point for each card.' },
+    flush: { word: 'Flush', means: 'All four cards of a hand in the same suit. Worth 4, or 5 if the starter matches too.' },
+    nobs: { word: 'His nobs', means: 'A jack in your hand of the same suit as the starter. Worth 1.' },
+    show: { word: 'The show', means: 'The part of each hand after the play, when everyone counts their cards with the starter.' },
+    play: { word: 'The play', means: 'The part of each hand where players take turns laying cards and keeping the running count.' },
+    skunk: { word: 'Skunk', means: 'Winning by a lot: the loser has not reached 91. Below 61 it is a double skunk.' },
+    board: { word: 'Cribbage board', means: 'A wooden board with holes and pegs, the usual way to keep score. This app does the same job.' },
+    peg: { word: 'Pegging', means: 'Scoring points, from moving a peg along the board. Points in the play are often called pegging.' }
+  };
+  var LEARN = {
+    glossary: GLOSSARY,
+    pages: [
+      { title: 'The idea', body: [
+        'Cribbage is a race to 121 points for two or three players.',
+        'You score in two ways. In [the play|play], you take turns laying cards and score for making totals of 15 or 31, pairs and runs. In [the show|show], you count the cards in your hand.',
+        'Players usually keep score with pegs on a [board]. In Card Night, the app is your board: tap what scored, and it keeps the totals.',
+        { tip: 'You do not need to remember all of this. While you play, the app shows what can score, and counts each hand for you.' }
+      ] },
+      { title: 'What you need', body: [
+        'One ordinary deck of 52 cards, with no jokers.',
+        'Each card has a value for adding up:',
+        { points: [['Ace', '1'], ['2 to 10', 'their number'], ['Jack, queen, king', '10 each']] },
+        'For runs, the cards go in their usual order: A 2 3 4 5 6 7 8 9 10 J Q K. The ace is always low, so {QH} {KS} {AC} is not a run.',
+        'A [board] is nice to have, but you do not need one.'
+      ] },
+      { title: 'The deal', body: [
+        'To choose the first [dealer], each player cuts the deck. The lowest card deals, and the ace is lowest. After each hand, the deal moves one player to the left.',
+        { list: [
+          'Two players: the dealer gives six cards to each player. Each player picks two cards to put face down in the [crib].',
+          'Three players: the dealer gives five cards to each player and one card straight into the crib. Each player puts one card in the crib.'
+        ] },
+        'Everyone now holds four cards, and the crib has four. The crib belongs to the dealer and is counted at the very end.',
+        'Next, the player to the left of the dealer [cuts|cut] the deck and the dealer turns over the top card. This is the [starter]. If it is a jack, the dealer scores 2 straight away ([his heels|heels]).',
+        { tip: 'Choosing what goes in the crib is the main decision of the game. If you are the dealer, give the crib cards that go together. If not, give it cards that do not.' }
+      ] },
+      { title: 'Your turn: the play', body: [
+        'The player to the left of the dealer goes first. Take turns laying one card face up in front of you and saying the new total, the [running count|count]. Keep your own cards in front of you.',
+        'The count can never go past 31. If you cannot lay a card without going past 31, say "[go]". The others carry on laying cards if they can.',
+        'When no one can lay a card, the last player who did scores 1 for the go, or 2 if the count is exactly 31. The count goes back to 0, and the player after the one who laid the last card starts again.',
+        'You score when the card you lay makes:',
+        { points: [['A count of exactly 15', '2'], ['A count of exactly 31', '2'], ['A [pair] with the card before it', '2'], ['Three of the same rank in a row', '6'], ['Four of the same rank in a row', '12'], ['A [run] of three or more with the cards before it, in any order', '1 a card']] },
+        'The very last card of the play scores 1, unless it made 31.',
+        { tip: 'In the app, tap who scored, then tap what they made. The app adds it up.' }
+      ] },
+      { title: 'Scoring the hands', body: [
+        'After the play comes [the show|show]. Pick up your four cards and count them together with the [starter], so each hand has five cards.',
+        'The order matters. The player to the left of the dealer counts first, and the dealer counts last. Then the dealer turns over the [crib] and counts it the same way.',
+        'Count every way the cards score. One card can be part of many scores:',
+        { points: [['Each set of cards that adds up to [15|fifteen]', '2'], ['Each [pair]', '2'], ['Each [run] of three or more', '1 a card'], ['A [flush]: four hand cards of one suit', '4'], ['A flush with the starter too', '5'], ['A jack of the starter\'s suit ([his nobs|nobs])', '1']] },
+        'For example, {6H} {6S} {7C} {8D} with a {2C} starter scores 14. Three fifteens: the 7 and 8, and each 6 with the 7 and the 2, for 6. The pair of 6s, for 2. Two runs of 6 7 8, one with each 6, for 6.',
+        'In the crib, a flush only counts if all five cards, the starter included, are one suit.',
+        { tip: 'In the app, tap in your four cards and the starter. It counts the hand and lists every point, so you learn to see them yourself.' }
+      ] },
+      { title: 'Winning', body: [
+        'The first player to reach 121 wins, the moment they reach it, even in the middle of a hand. Nothing after that counts.',
+        'This is why the counting order matters: near the end, the player who counts first can win before the dealer counts.',
+        'If the loser has not reached 91, the win is a [skunk]. Below 61 it is a double skunk. Some tables count a skunk as two wins.',
+        'Next, follow one whole deal from start to finish.'
+      ] }
+    ]
+  };
+
   var game = {
     id: 'cribbage',
     name: 'Cribbage',
@@ -338,6 +486,8 @@
     players: [2, 3],
     playersNote: 'Two or three players. Four players in two teams comes later.',
     minutes: '20 to 30',
+    difficulty: 'easy to start, plenty to learn',
+    learn: { glossary: GLOSSARY, pages: LEARN.pages, example: { title: 'Try a hand', steps: exampleSteps } },
     dataVersion: 1,
     usesDealer: true,
     logic: logic,

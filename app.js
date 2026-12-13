@@ -25,6 +25,7 @@
       else if (k === 'on') e.addEventListener('click', v);
       else if (k === 'pressed') e.setAttribute('aria-pressed', v ? 'true' : 'false');
       else if (k === 'label') e.setAttribute('aria-label', v);
+      else if (k.indexOf('aria-') === 0) e.setAttribute(k, v);
       else if (k === 'role' || k === 'style' || k === 'for') e.setAttribute(k, v);
       else e[k] = v;
     }
@@ -155,6 +156,99 @@
     ]));
   }
 
+
+  /* ---------- learning pages: the same frame for every game ---------- */
+  var SUIT_OF = { S: ['♠︎', 'Spades', false], H: ['♥︎', 'Hearts', true], D: ['♦︎', 'Diamonds', true], C: ['♣︎', 'Clubs', false] };
+  var RANK_NAME = { A: 'Ace', J: 'Jack', Q: 'Queen', K: 'King' };
+  /* A small drawn card from a code such as 5H or 10S. */
+  function miniCard(code) {
+    var m = /^(10|[2-9AJQK])([SHDC])$/.exec(code || '');
+    if (!m) return el('span', { text: code });
+    var suit = SUIT_OF[m[2]];
+    return el('span', { class: 'pc' + (suit[2] ? ' red' : ''), role: 'img', label: (RANK_NAME[m[1]] || m[1]) + ' of ' + suit[1], text: m[1] + suit[0] });
+  }
+  /* Text with [card words] that open their meaning and {5H} small cards. [shown words|key] picks the glossary key. */
+  var MARKS = /\[([^\]|]+)(?:\|([^\]]+))?\]|\{((?:10|[2-9AJQK])[SHDC])\}/g;
+  function rich(tag, text, glossary, where, cls) {
+    var box = el(tag, cls ? { class: cls } : null), last = 0, m, opened = null;
+    MARKS.lastIndex = 0;
+    while ((m = MARKS.exec(text))) {
+      if (m.index > last) box.appendChild(document.createTextNode(text.slice(last, m.index)));
+      if (m[3]) box.appendChild(miniCard(m[3]));
+      else {
+        var key = (m[2] || m[1]).toLowerCase(), word = glossary && glossary[key];
+        if (!word) box.appendChild(document.createTextNode(m[1]));
+        else {
+          var isOpen = ui.term && ui.term.key === key && ui.term.at === where;
+          if (isOpen) opened = word;
+          box.appendChild(el('button', { class: 'term', text: m[1], 'aria-expanded': isOpen ? 'true' : 'false', label: m[1] + ': what it means',
+            on: (function (k) { return function () { ui.term = isOpen ? null : { key: k, at: where }; draw(); }; })(key) }));
+        }
+      }
+      last = MARKS.lastIndex;
+    }
+    if (last < text.length) box.appendChild(document.createTextNode(text.slice(last)));
+    if (!opened) return box;
+    return el('div', null, [box, el('div', { class: 'meaning', role: 'status' }, [el('b', { text: opened.word + ': ' }), rich('span', opened.means, null, where + '/m')])]);
+  }
+  function richBlock(item, glossary, where) {
+    if (typeof item === 'string') return rich('p', item, glossary, where);
+    if (item.tip) return rich('p', item.tip, glossary, where, 'tip');
+    if (item.list) return el('ul', { class: 'learn-list' }, item.list.map(function (t, i) { return rich('li', t, glossary, where + '.' + i); }));
+    if (item.points) return el('ul', { class: 'plain points' }, item.points.map(function (p, i) {
+      return el('li', { class: 'line' }, [rich('span', p[0], glossary, where + '.' + i), el('span', { class: 'num', text: p[1] })]);
+    }));
+    return null;
+  }
+  function learnPage(g) {
+    var L = g.learn, pages = L.pages.slice(), from = view.from;
+    if (L.example) pages.push({ title: L.example.title, example: true });
+    var at = Math.max(0, Math.min(view.page || 0, pages.length - 1)), page = pages[at];
+    function turn(to) { go({ name: 'learn', id: g.id, page: to, from: from }); }
+    var body = el('section', { class: 'card learn' }, [
+      el('div', { class: 'cap', text: 'Page ' + (at + 1) + ' of ' + pages.length }),
+      el('h2', { text: page.title })
+    ]);
+    if (page.example) exampleBody(g, body); else page.body.forEach(function (item, i) { body.appendChild(richBlock(item, L.glossary, at + ':' + i)); });
+    main.appendChild(body);
+    var nav = el('div', { class: 'row learn-nav' }, [
+      at > 0 ? el('button', { text: 'Back a page', on: function () { turn(at - 1); } }) : null,
+      at < pages.length - 1 ? el('button', { class: 'primary', text: 'Next: ' + pages[at + 1].title, on: function () { turn(at + 1); } }) : null
+    ]);
+    main.appendChild(nav);
+    if (at === pages.length - 1 || from) {
+      main.appendChild(el('section', { class: 'card' }, [
+        from ? el('button', { class: 'primary wide', text: 'Back to your game', on: function () { go(from); } })
+          : el('button', { class: 'primary wide', text: 'Start a game of ' + g.name, on: function () { go({ name: 'setup', id: g.id }); } })
+      ]));
+    }
+    main.appendChild(el('details', { class: 'card contents' }, [el('summary', { text: 'All pages' }),
+      el('ul', { class: 'plain' }, pages.map(function (p, i) {
+        return el('li', null, [el('button', { class: 'quiet', text: (i + 1) + '. ' + p.title, pressed: i === at, on: function () { turn(i); } })]);
+      }))]));
+  }
+  /* The worked example: one real deal, step by step. Every point comes from the game's own scoring. */
+  function exampleBody(g, box) {
+    var ex = safely(function () { return g.learn.example.steps(); }, null);
+    if (!ex) { box.appendChild(el('p', { class: 'warn', text: 'PROBLEM: the example could not be shown.' })); return; }
+    var n = Math.max(0, Math.min(ui.step || 0, ex.steps.length - 1)), st = ex.steps[n], gl = g.learn.glossary;
+    box.appendChild(rich('p', ex.intro, gl, 'ex-intro'));
+    var head = el('div', { class: 'ex-step focus-here', tabIndex: -1 }, [el('div', { class: 'cap', text: 'Step ' + (n + 1) + ' of ' + ex.steps.length + ': ' + st.title })]);
+    head.appendChild(rich('p', st.text, gl, 'ex' + n));
+    if (st.cards && st.cards.length) head.appendChild(el('div', { class: 'ex-cards' }, [st.label ? el('span', { class: 'small', text: st.label + ' ' }) : null].concat(st.cards.map(miniCard))));
+    if (st.count !== undefined) head.appendChild(el('p', { class: 'small', text: 'Running count: ' + st.count }));
+    if (st.lines && st.lines.length) head.appendChild(el('ul', { class: 'plain' }, st.lines.map(function (l) {
+      return el('li', { class: 'line' }, [el('span', { text: l.who + ': ' + l.what }), el('span', { class: 'num', text: '+' + l.points })]);
+    })));
+    else if (st.scored !== false) head.appendChild(el('p', { class: 'small', text: 'Nothing scores.' }));
+    head.appendChild(el('p', { class: 'match-scores', text: Object.keys(st.totals).map(function (k) { return k + ' ' + st.totals[k]; }).join(' · ') }));
+    box.appendChild(head);
+    box.appendChild(el('div', { class: 'row' }, [
+      n > 0 ? el('button', { text: 'Back a step', on: function () { ui.step = n - 1; draw(); } }) : null,
+      n < ex.steps.length - 1 ? el('button', { class: 'primary', text: 'Next step', on: function () { ui.step = n + 1; draw(); } }) : null
+    ]));
+  }
+
   /* ---------- views ---------- */
   function go(next) {
     if (view.name === 'score') pruneFinished(view.id);
@@ -191,9 +285,11 @@
     else if (view.name === 'game') { title.textContent = games[view.id].name; gamePage(games[view.id]); }
     else if (view.name === 'setup') { title.textContent = 'New game'; setup(games[view.id]); }
     else if (view.name === 'score') { title.textContent = games[view.id].name; scoreScreen(games[view.id]); }
+    else if (view.name === 'learn') { title.textContent = 'Learn ' + games[view.id].name; learnPage(games[view.id]); }
   }
   function goBack() {
     if (view.name === 'setup') go({ name: 'game', id: view.id });
+    else if (view.name === 'learn') go(view.from || { name: 'game', id: view.id });
     else go({ name: 'shelf' });
   }
 
@@ -211,7 +307,10 @@
         el('p', { text: 'Learn classic card games and keep the score while you play. You do not need to know any of them yet.' }),
         el('p', { class: 'small', text: 'Nothing leaves this device, and there is no account.' }),
         first ? el('p', { text: 'New to card games? ' + first.name + ' is a good first one.' }) : null,
-        first ? el('button', { class: 'primary', text: 'Start with ' + first.name, on: function () { go({ name: 'game', id: first.id }); } }) : null
+        first ? el('div', { class: 'row' }, [
+          first.learn ? el('button', { class: 'primary', text: 'Learn ' + first.name, on: function () { go({ name: 'learn', id: first.id, page: 0 }); } }) : null,
+          el('button', { class: first.learn ? '' : 'primary', text: 'Start a game', on: function () { go({ name: 'game', id: first.id }); } })
+        ]) : null
       ]);
     }
     var lines = [el('h2', { text: 'Welcome back' }),
@@ -243,7 +342,7 @@
       main.appendChild(el('button', { class: 'card game-card', on: function () { go({ name: 'game', id: id }); } }, [
         el('span', { class: 'game-name', text: g.name }),
         el('span', { class: 'small', text: g.tagline }),
-        el('span', { class: 'facts', text: g.players[0] + ' to ' + g.players[1] + ' players · about ' + g.minutes + ' minutes' })
+        el('span', { class: 'facts', text: g.players[0] + ' to ' + g.players[1] + ' players · about ' + g.minutes + ' minutes' + (g.difficulty ? ' · ' + g.difficulty : '') })
       ]));
     });
     if (!gameIds.length) main.appendChild(el('p', { class: 'small', text: 'Loading the games…' }));
@@ -255,7 +354,10 @@
     main.appendChild(el('section', { class: 'card' }, [
       el('p', { text: g.tagline }),
       el('p', { class: 'small', text: g.playersNote || '' }),
-      el('button', { class: open.length ? 'wide' : 'primary wide', text: open.length ? 'Start another game' : 'Start a new game', on: function () { go({ name: 'setup', id: g.id }); } })
+      el('div', { class: 'row pair' }, [
+        g.learn ? el('button', { class: open.length ? '' : 'primary', text: 'Learn to play', on: function () { go({ name: 'learn', id: g.id, page: 0 }); } }) : null,
+        el('button', { class: g.learn ? '' : 'primary', text: open.length ? 'Start another game' : 'Start a game', on: function () { go({ name: 'setup', id: g.id }); } })
+      ])
     ]));
   }
 
@@ -348,6 +450,8 @@
       ]));
       return;
     }
+    if (g.learn) main.appendChild(el('div', { class: 'row tools' }, [el('button', { text: 'Rules', label: 'Rules of ' + g.name + '. Your game is kept.',
+      on: function () { go({ name: 'learn', id: g.id, page: 0, from: { name: 'score', id: g.id, match: view.match } }); } })]));
     main.appendChild(drawn);
     if (winnerOf(g, s.matches[at]) === null) {
       main.appendChild(el('section', { class: 'card' }, [
