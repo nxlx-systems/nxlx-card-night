@@ -145,3 +145,8 @@ button.small-chip{min-width:44px;padding:4px 10px}
 
 /* hearts */
 .flash-inline{font-weight:800;color:var(--good);margin:6px 0}
+
+/* rummy */
+input.pts{max-width:96px;flex:none;text-align:right}
+.five{flex-wrap:wrap}
+.five-boxes{margin:0;gap:6px;align-items:center}
