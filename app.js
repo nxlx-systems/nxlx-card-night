@@ -406,14 +406,11 @@
         el('h2', { text: r.players.indexOf(r.winner) < 0 ? 'No winner recorded' : displayName(r, r.winner) + ' won' + (extra && extra.skunk ? ', a ' + extra.skunk : '') }),
         el('p', { class: 'match-scores', text: scores })
       ]);
-      if (open && r.detail && Array.isArray(r.detail.entries)) {
-        var hands = r.detail.entries.reduce(function (m, e) { return Math.max(m, e.hand || 1); }, 1);
-        card.appendChild(el('p', { class: 'small', text: hands + (hands === 1 ? ' hand' : ' hands') + ', ' + r.detail.entries.length + ' scores' + (when(r.started) ? '. Started ' + when(r.started) : '') + '.' }));
-        r.players.forEach(function (p) {
-          var mine = r.detail.entries.filter(function (e) { return e.p === p; });
-          var play = mine.filter(function (e) { return e.kind === 'play'; }).reduce(function (s, e) { return s + e.pts; }, 0);
-          card.appendChild(el('div', { class: 'line' }, [el('span', { text: displayName(r, p) }), el('span', { class: 'small', text: play + ' in play, ' + (mine.reduce(function (s, e) { return s + e.pts; }, 0) - play) + ' from hands' })]));
-        });
+      if (open) {
+        /* Each game says what its details are. */
+        var lines = g && g.details ? safely(function () { return g.details(r.detail, function (p) { return displayName(r, p); }); }, []) : [];
+        if (when(r.started)) card.appendChild(el('p', { class: 'small', text: 'Started ' + when(r.started) + '.' }));
+        (Array.isArray(lines) ? lines : []).forEach(function (t) { card.appendChild(el('p', { class: 'small detail-line', text: String(t) })); });
       }
       card.appendChild(el('button', { class: 'quiet', 'aria-expanded': open ? 'true' : 'false', text: open ? 'Hide the details' : 'Show the details',
         label: (open ? 'Hide the details of ' : 'Show the details of ') + gameName(r.game) + ', ' + scores + (when(r.ended) ? ', ' + when(r.ended) : ''), on: function () { ui.openRecord = open ? null : r.id; draw(); } }));
@@ -462,7 +459,7 @@
     if (k === 'welcomed') return typeof v === 'boolean';
     if (k === 'players') return isObj(v) && Array.isArray(v.list) && v.list.every(function (p) { return isObj(p) && typeof p.id === 'string' && typeof p.name === 'string'; });
     if (k === 'history') return isObj(v) && Array.isArray(v.list) && v.list.every(function (r) { return isObj(r) && Array.isArray(r.players); });
-    return isObj(v) && Array.isArray(v.matches) && v.matches.every(function (m) { return isObj(m) && Array.isArray(m.players) && Array.isArray(m.entries); });
+    return isObj(v) && Array.isArray(v.matches) && v.matches.every(function (m) { return isObj(m) && Array.isArray(m.players); });
   }
   function backupText(data) { return JSON.stringify({ kind: 'card-night-backup', format: 1, app: APP_VERSION, made: new Date().toISOString(), data: data || allData() }, null, 1); }
   function parseBackup(text) {
@@ -854,11 +851,23 @@
       deal.appendChild(drow);
       main.appendChild(deal);
     }
+    /* Choices a game offers before it starts, such as the target score. The first choice is the usual one. */
+    ui.opts = ui.opts || {};
+    (g.options || []).forEach(function (o) {
+      if (ui.opts[o.id] === undefined) ui.opts[o.id] = o.choices[0].value;
+      var orow = el('div', { class: 'row' });
+      o.choices.forEach(function (c) {
+        orow.appendChild(el('button', { class: 'chip', pressed: ui.opts[o.id] === c.value, text: c.label, on: function () { ui.opts[o.id] = c.value; draw(); } }));
+      });
+      main.appendChild(el('section', { class: 'card' }, [el('h2', { text: o.label }), o.help ? el('div', { class: 'small', text: o.help }) : null, orow]));
+    });
     var hint = ui.picked.length < min ? 'Pick at least ' + min + ' players to start.' : ui.picked.length > max ? g.name + ' takes at most ' + max + ' players here.' : '';
     main.appendChild(el('section', { class: 'card' }, [
       hint ? el('p', { class: 'small', text: hint }) : null,
       el('button', { class: 'primary wide', disabled: !enough, text: 'Start ' + g.name, on: function () {
-        var state = g.newGame(ui.picked, { dealer: ui.dealer });
+        var opts = { dealer: ui.dealer }, ok;
+        for (ok in ui.opts) opts[ok] = ui.opts[ok];
+        var state = g.newGame(ui.picked, opts);
         state.started = new Date().toISOString();
         state.id = newId();
         s.matches.push(state); s.last = ui.picked.slice();
@@ -874,6 +883,7 @@
     if (at < 0) { go({ name: 'game', id: g.id }); return; }
     var ctx = {
       el: el, state: s.matches[at], ui: ui, player: player,
+      rich: function (text) { return rich('p', text, g.learn && g.learn.glossary, 'score', 'small'); },
       redraw: draw,
       save: function (next) {
         /* Another window may have changed this game since it was drawn here. Theirs is newer: keep it. */
@@ -897,7 +907,7 @@
         var old = s.matches[at], n = old.players.length;
         var stored = slot(g.id).matches.filter(function (m) { return m.id === old.id; })[0];
         if (!stored || (stored.rev || 0) !== (old.rev || 0)) { conflictNote = true; ui = {}; draw(); return; }
-        var state = g.newGame(old.players, { dealer: ((old.dealer || 0) + 1) % n });
+        var state = g.newGame(old.players, { dealer: ((old.dealer || 0) + 1) % n, target: old.target });
         state.started = new Date().toISOString();
         state.id = newId();
         putMatch(g.id, state, old.id); view.match = state.id; ui = {}; draw(); window.scrollTo(0, 0);

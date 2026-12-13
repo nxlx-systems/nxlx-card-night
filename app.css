@@ -26,6 +26,7 @@ footer{padding:20px var(--gr) 0 var(--gl);color:var(--muted);font-size:.8rem;tex
 .shelf-cap{margin:16px 4px 8px}
 .small{font-size:.9rem;color:var(--muted)}
 .num,.player-score{font-variant-numeric:tabular-nums}
+.num{white-space:nowrap}
 
 button{min-height:44px;padding:8px 14px;background:var(--card);border:1px solid var(--field-line);border-radius:12px;font-weight:600;cursor:pointer}
 button:active{background:var(--press)}
@@ -133,3 +134,11 @@ button.swatch[aria-pressed="true"]{box-shadow:0 0 0 3px var(--ink)}
 a.button-link{flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:1px solid var(--field-line);border-radius:12px;font-weight:600;color:var(--ink);text-decoration:none;background:var(--card)}
 .notice button{margin-left:6px;min-height:36px}
 @media (prefers-reduced-motion: no-preference){ .track-fill{transition:width .2s} }
+
+/* scopa */
+.stepper{margin:0;gap:10px;align-items:center}
+.stepper button{min-width:44px;padding:0}
+.prime-row{flex-wrap:wrap;gap:6px;margin-top:6px}
+.prime-suit{width:100%;font-weight:700;font-size:.9rem}
+button.small-chip{min-width:44px;padding:4px 10px}
+.detail-line{margin:2px 0}
