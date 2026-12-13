@@ -82,6 +82,7 @@
       winner: winner === null ? null : T[winner][0], winners: winner === null ? null : T[winner].slice(),
       level: winner === null && Math.max(team[0].score, team[1].score) >= state.target };
   }
+  function copyOf(o) { var out = {}, k; for (k in (o || {})) out[k] = o[k]; return out; }
   function copy(state, changes) {
     var out = {}, k;
     for (k in state) out[k] = state[k];
@@ -139,14 +140,14 @@
     var s = score(state);
     var bagTotals = {}; bagTotals[tname(0)] = s.team[0].score; bagTotals[tname(1)] = s.team[1].score;
     steps.push({ title: 'Too many bags', lines: s.hands[2][1].lines.map(function (l) { return { who: tname(1), what: l.what, points: l.points }; }), totals: bagTotals,
-      text: 'Two hands later, Ben and Dee have kept taking more tricks than they bid. In the third hand they bid 5 and take 6, their tenth [bag], and 10 bags cost 100 points. Bidding close to what you can take matters.' });
+      text: 'In the second hand Ana and Cy fall one short of 4 and lose 40, while Ben and Dee bid 2, take 10 and pick up 8 [bags|bag]. In the third, Ana and Cy make their 7: 70. Ben and Dee bid 5 and take 6: their tenth bag, and 10 bags cost 100 points. Bidding close to what you can take matters.' });
     return { intro: 'One hand of Spades between Ana and Cy, and Ben and Dee: the bids, one trick, the count, and what bags cost later on.', steps: steps,
       check: { trickWinner: w, first: totals, afterBags: bagTotals, bagsLeft: s.team[1].bags } };
   }
 
   var GLOSSARY = {
     partner: { word: 'Partner', means: 'The player sitting opposite you. Partners add their bids and tricks together and share one score.' },
-    trick: { word: 'Trick', means: 'One card from each player, played in turn. A spade wins it, or else the highest card of the suit led.' },
+    trick: { word: 'Trick', means: 'One card from each player, played in turn. The highest spade wins it, or if there is no spade, the highest card of the suit led.' },
     trump: { word: 'Trump', means: 'Spades beat every other suit. When you cannot follow suit, a spade wins the trick unless a higher spade is played.' },
     bid: { word: 'Bid', means: 'The number of tricks you say you will take this hand, from 1 to 13, or nil.' },
     nil: { word: 'Nil', means: 'A bid of no tricks at all. Worth 100 if you take none, and 100 off if you take even one.' },
@@ -170,8 +171,9 @@
       { title: 'The deal and the bids', body: [
         'Deal all the cards one at a time, starting on the dealer\'s left: 13 each. The deal moves left each hand.',
         'Starting on the dealer\'s left, each player makes one [bid]: how many tricks they expect to take, from 1 to 13. There is one round of bidding.',
-        'Your side\'s target is your bid plus your partner\'s.',
+        'Your side needs as many tricks as your bid plus your partner\'s.',
         'You can also bid [nil]: you promise to take no tricks at all. Your partner\'s bid still counts on its own.',
+        'A side at least 100 points behind may bid [blind nil|blind]: nil before looking at your cards. Then you pass two cards face down to your partner, who passes two back.',
         { tip: 'A good first guess: count your aces and kings, and your spades beyond the third. Bid about that many.' }
       ] },
       { title: 'Your turn', body: [
@@ -183,7 +185,7 @@
       { title: 'Scoring a hand', body: [
         'Count each side\'s tricks. A nil bidder\'s tricks never help their partner\'s bid.',
         { points: [['Made your side\'s bid', '10 a trick bid'], ['Each trick over the bid (a [bag])', '1'], ['Fell short of the bid', '10 off a trick bid'], ['[Nil] made', '100'], ['Nil failed', '100 off'], ['[Blind nil|blind] made, or failed', '200, or 200 off'], ['Every 10 bags', '100 off']] },
-        'Bags carry on from hand to hand. When a side has 10, it loses 100 and starts counting again from 0.',
+        'Bags carry on from hand to hand. When a side reaches 10, it loses 100, and any bags over 10 start the next count.',
         { tip: 'In the app, enter the bids before you play and the tricks after. It does the sums and counts the bags.' }
       ] },
       { title: 'Winning', body: [
@@ -204,7 +206,11 @@
     function name(p) { return ctx.player(p).name; }
     function pairName(pair) { return pair.map(name).join(' and '); }
     var key = state.hands.length + (state.pending ? 'p' : 'b');
-    if (!ui.entry || ui.entryFor !== key) { ui.entry = state.pending ? { tricks: {} } : { bids: {}, blind: {} }; ui.entryFor = key; }
+    /* After an undo, the numbers come back as they were, ready to change. */
+    if (!ui.entry || ui.entryFor !== key) {
+      ui.entry = state.pending ? { tricks: ui.again && ui.again.tricks || {} } : { bids: ui.again && ui.again.bids || {}, blind: ui.again && ui.again.blind || {} };
+      ui.again = null; ui.entryFor = key;
+    }
     var entry = ui.entry;
 
     if (over) {
@@ -250,7 +256,9 @@
       var all = state.players.every(function (p) { return entry.bids[p] !== undefined; });
       if (all) result.teams.forEach(function (pair) {
         var c = pair.reduce(function (s, p) { return s + (entry.bids[p] || 0); }, 0);
-        bid.appendChild(el('p', { class: 'small', text: pairName(pair) + ' need ' + c + (c === 1 ? ' trick' : ' tricks') + pair.filter(function (p) { return entry.bids[p] === 0; }).map(function (p) { return ', and ' + name(p) + ' none'; }).join('') + '.' }));
+        var nils = pair.filter(function (p) { return entry.bids[p] === 0; });
+        bid.appendChild(el('p', { class: 'small', text: nils.length === 2 ? pairName(pair) + ' both bid nil: neither may take a trick.'
+          : pairName(pair) + ' need ' + c + (c === 1 ? ' trick' : ' tricks') + nils.map(function (p) { return ', and ' + name(p) + ' none'; }).join('') + '.' }));
       });
       bid.appendChild(el('button', { class: 'primary wide', disabled: !all, text: 'Bids are in: play the hand', on: function () { ui.entry = null; ctx.save(setBids(state, entry.bids, entry.blind)); } }));
       box.appendChild(bid);
@@ -279,7 +287,7 @@
         play.appendChild(ul);
       }
       play.appendChild(el('button', { class: 'primary wide', disabled: !c.ok, text: 'Add this hand', on: function () { var next = addHand(state, entry.tricks); ui.entry = null; ctx.save(next); } }));
-      play.appendChild(el('button', { class: 'quiet', text: 'Change the bids', on: function () { ui.entry = null; ctx.save(undo(state)); } }));
+      play.appendChild(el('button', { class: 'quiet', text: 'Change the bids', on: function () { ui.entry = null; ui.again = { bids: copyOf(state.pending.bids), blind: copyOf(state.pending.blind) }; ctx.save(undo(state)); } }));
       box.appendChild(play);
     }
     var log = el('section', { class: 'card' });
@@ -291,7 +299,7 @@
         el('span', { class: 'small', text: result.teams.map(function (pair, t) { return pairName(pair) + ' ' + (row[t].points >= 0 ? '+' : '') + row[t].points; }).join(', ') })]));
     });
     log.appendChild(list);
-    log.appendChild(el('div', { class: 'row' }, [el('button', { text: 'Undo last hand', disabled: !state.hands.length || !!state.pending, on: function () { ui.entry = null; ctx.save(undo(state)); } })]));
+    log.appendChild(el('div', { class: 'row' }, [el('button', { text: 'Undo last hand', disabled: !state.hands.length || !!state.pending, on: function () { ui.entry = null; ui.again = { tricks: copyOf(state.hands[state.hands.length - 1].tricks) }; ctx.save(undo(state)); } })]));
     box.appendChild(log);
     return box;
   }
@@ -299,7 +307,7 @@
   var game = {
     id: 'spades',
     name: 'Spades',
-    tagline: 'Bid your tricks with a partner. Spades always win. First to 500.',
+    tagline: 'Bid your tricks with a partner. Spades beat every other suit. First to 500.',
     players: [4, 4],
     playersNote: 'Four players in two partnerships, partners sitting opposite.',
     minutes: '45 to 60',

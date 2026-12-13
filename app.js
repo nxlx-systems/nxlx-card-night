@@ -749,7 +749,7 @@
     if (last && Array.isArray(last.players) && last.totals) {
       var won = winnersOf(last);
       var others = [];
-      last.players.filter(function (p) { return won.indexOf(p) < 0; }).forEach(function (p) { var t = last.totals[p] || 0; if (!last.winners || others.indexOf(t) < 0) others.push(t); });
+      last.players.filter(function (p) { return won.indexOf(p) < 0; }).forEach(function (p) { var t = last.totals[p] || 0; if (!(games[last.game] && games[last.game].teams) || others.indexOf(t) < 0) others.push(t); });   // partners share one score
       var who = won.map(function (w) { return displayName(last, w); }).join(' and ');
       var what = games[last.game] ? games[last.game].name : last.game;
       lines.push(el('p', { class: 'small', text: 'Last finished: ' + what + ', ' + who + ' won ' + (last.totals[last.winner] || 0) + ' to ' + others.join(' and ') + '.' }));
