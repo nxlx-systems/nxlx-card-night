@@ -67,7 +67,7 @@
     if (!Array.isArray(s.matches)) {
       /* The first builds kept one game per kind, under `current`. Carry it over once. */
       var old = s.current && Array.isArray(s.current.players) ? s.current : null;
-      if (old && !old.id) old.id = newId();
+      if (old && !old.id) old.id = 'first';   // a fixed id, so it is the same on every read even if saving fails
       s = { v: 2, matches: old ? [old] : [], last: Array.isArray(s.last) ? s.last : [] };
       saveSlot(id, s);
     }
@@ -96,6 +96,13 @@
     var g = games[id];
     return g ? slot(id).matches.filter(function (m) { return winnerOf(g, m) === null; }) : [];
   }
+  /* Save one game without touching the others: read the list again, then swap this game in by id. */
+  function putMatch(id, state, replacesId) {
+    var s = slot(id), at = -1, want = replacesId || state.id;
+    s.matches.forEach(function (m, i) { if (m.id === want) at = i; });
+    if (at >= 0) s.matches[at] = state; else s.matches.push(state);
+    return saveSlot(id, s);
+  }
   function clearMatch(id, matchId) {
     var s = slot(id);
     s.matches = s.matches.filter(function (m) { return m.id !== matchId; });
@@ -123,12 +130,14 @@
       el('p', { class: 'small', text: [far, began ? 'Started ' + began : ''].filter(Boolean).join(' \u00b7 ') })];
   }
   /* Delete asks once more before it throws a game away. */
-  function deleteButton(id, matchId) {
-    var asking = ui.deleting === matchId;
+  function deleteButton(g, m) {
+    var id = g.id, matchId = m.id, asking = ui.deleting === matchId;
+    /* Each card's button has its own name, so focus cannot land on another game's Delete. */
+    var which = g.name + ', ' + m.players.map(function (p) { return player(p).name; }).join(', ') + (when(m.started) ? ', started ' + when(m.started) : '');
     return el('div', null, [
       /* "Keep it" takes the place of the first tap, so a double tap cannot delete. */
       asking ? el('button', { class: 'quiet', text: 'Keep it', on: function () { ui.deleting = null; draw(); } })
-        : el('button', { class: 'quiet', text: 'Delete this game', on: function () { ui.deleting = matchId; draw(); } }),
+        : el('button', { class: 'quiet', text: 'Delete this game', label: 'Delete this game: ' + which, on: function () { ui.deleting = matchId; draw(); } }),
       asking ? el('button', { class: 'quiet', text: 'Yes, delete this game', on: function () {
         clearMatch(id, matchId); ui.deleting = null; paint(); title.focus({ preventScroll: true });
       } }) : null,
@@ -142,7 +151,7 @@
     ].concat(matchFacts(g, m), [
       el('button', { class: 'primary wide', text: 'Resume', label: 'Resume ' + g.name + ': ' + m.players.map(function (p) { return player(p).name; }).join(', '),
         on: function () { go({ name: 'score', id: g.id, match: m.id }); } }),
-      deleteButton(g.id, m.id)
+      deleteButton(g, m)
     ]));
   }
 
@@ -188,15 +197,36 @@
     else go({ name: 'shelf' });
   }
 
-  function shelf() {
-    if (!read('welcomed', false)) {
-      main.appendChild(el('section', { class: 'card welcome' }, [
-        el('h2', { text: 'Welcome' }),
-        el('p', { text: 'Card Night teaches classic card games and keeps the score while you play.' }),
-        el('p', { text: 'You do not need to know any of the games yet. Nothing leaves this device, and there is no account.' }),
-        el('button', { class: 'primary', text: 'Start', on: function () { write('welcomed', true); draw(); } })
-      ]));
+  /* The card at the top of the shelf. It stays, and its words follow what is going on:
+     a first visit, games in progress, the last game finished. */
+  function welcomeCard() {
+    var open = 0;
+    gameIds.forEach(function (id) { open += openMatches(id).length; });
+    var past = read('history', { v: 1, list: [] }).list;
+    var last = past.length ? past[past.length - 1] : null;
+    if (!open && !last && !players().list.length) {
+      var first = games[gameIds[0]];
+      return el('section', { class: 'card welcome' }, [
+        el('h2', { text: 'Welcome to Card Night' }),
+        el('p', { text: 'Learn classic card games and keep the score while you play. You do not need to know any of them yet.' }),
+        el('p', { class: 'small', text: 'Nothing leaves this device, and there is no account.' }),
+        first ? el('p', { text: 'New to card games? ' + first.name + ' is a good first one.' }) : null,
+        first ? el('button', { class: 'primary', text: 'Start with ' + first.name, on: function () { go({ name: 'game', id: first.id }); } }) : null
+      ]);
     }
+    var lines = [el('h2', { text: 'Welcome back' }),
+      el('p', { text: open ? open + (open === 1 ? ' game' : ' games') + ' in progress.' : 'No games in progress. Pick a game to start one.' })];
+    if (last && Array.isArray(last.players) && last.totals) {
+      var others = last.players.filter(function (p) { return p !== last.winner; }).map(function (p) { return last.totals[p] || 0; });
+      var who = (last.names || [])[last.players.indexOf(last.winner)] || player(last.winner).name;
+      var what = games[last.game] ? games[last.game].name : last.game;
+      lines.push(el('p', { class: 'small', text: 'Last finished: ' + what + ', ' + who + ' won ' + (last.totals[last.winner] || 0) + ' to ' + others.join(' and ') + '.' }));
+    }
+    return el('section', { class: 'card welcome' }, lines);
+  }
+
+  function shelf() {
+    main.appendChild(welcomeCard());
     gameIds.forEach(function (id) {
       openMatches(id).forEach(function (m) { main.appendChild(matchCard(games[id], m, true)); });
     });
@@ -217,8 +247,6 @@
       ]));
     });
     if (!gameIds.length) main.appendChild(el('p', { class: 'small', text: 'Loading the games…' }));
-    /* The welcome is the only page with no way back to it, so the shelf offers one. */
-    if (read('welcomed', false)) main.appendChild(el('button', { class: 'quiet', text: 'Show the welcome again', on: function () { write('welcomed', false); draw(); window.scrollTo(0, 0); title.focus({ preventScroll: true }); } }));
   }
 
   function gamePage(g) {
@@ -292,7 +320,6 @@
       redraw: draw,
       save: function (next) {
         next.id = view.match;
-        s.matches[at] = next;
         ui.ending = false;
         var result = g.score(next);
         if (result.winner !== null) {
@@ -302,14 +329,14 @@
         } else if (next.recordId) {
           dropHistory(next.recordId);   // the win was undone
         }
-        saveSlot(g.id, s); draw();
+        putMatch(g.id, next); draw();
       },
       playAgain: function () {
         var old = s.matches[at], n = old.players.length;
         var state = g.newGame(old.players, { dealer: ((old.dealer || 0) + 1) % n });
         state.started = new Date().toISOString();
         state.id = newId();
-        s.matches[at] = state; saveSlot(g.id, s); view.match = state.id; ui = {}; draw(); window.scrollTo(0, 0);
+        putMatch(g.id, state, old.id); view.match = state.id; ui = {}; draw(); window.scrollTo(0, 0);
       },
       leave: function () { clearMatch(g.id, view.match); go({ name: 'shelf' }); }
     };

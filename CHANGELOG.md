@@ -4,7 +4,7 @@
 
 First build, not public.
 
-- The game shelf, with a welcome for first-time players.
+- The game shelf. A welcome card stays at the top: it greets a first visit, and later says how many games are in progress and how the last one ended.
 - One shared list of players. Each game picks who is playing and remembers who played last.
 - Cribbage for two or three players: tap what scored during play, count each hand and the crib with every point explained, first to 121, skunks named.
 - Any number of games can be in progress at once, even of the same kind.
