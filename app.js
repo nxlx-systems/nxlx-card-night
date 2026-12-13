@@ -459,7 +459,8 @@
     if (k === 'welcomed') return typeof v === 'boolean';
     if (k === 'players') return isObj(v) && Array.isArray(v.list) && v.list.every(function (p) { return isObj(p) && typeof p.id === 'string' && typeof p.name === 'string'; });
     if (k === 'history') return isObj(v) && Array.isArray(v.list) && v.list.every(function (r) { return isObj(r) && Array.isArray(r.players); });
-    return isObj(v) && Array.isArray(v.matches) && v.matches.every(function (m) { return isObj(m) && Array.isArray(m.players); });
+    var g = games[k.slice(5)];
+    return isObj(v) && Array.isArray(v.matches) && v.matches.every(function (m) { return isObj(m) && Array.isArray(m.players) && (!g || !g.goodState || safely(function () { return g.goodState(m); }, false)); });
   }
   function backupText(data) { return JSON.stringify({ kind: 'card-night-backup', format: 1, app: APP_VERSION, made: new Date().toISOString(), data: data || allData() }, null, 1); }
   function parseBackup(text) {
@@ -817,7 +818,7 @@
     var min = g.players[0], max = g.players[1];
     var who = el('section', { class: 'card' }, [
       el('h2', { text: 'Who is playing?' }),
-      el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Seats follow the order you tap.' })
+      el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Tap them in order going left around the table.' })
     ]);
     var row = el('div', { class: 'row' });
     data.list.filter(function (p) { return !p.hidden; }).forEach(function (p) {
@@ -907,7 +908,8 @@
         var old = s.matches[at], n = old.players.length;
         var stored = slot(g.id).matches.filter(function (m) { return m.id === old.id; })[0];
         if (!stored || (stored.rev || 0) !== (old.rev || 0)) { conflictNote = true; ui = {}; draw(); return; }
-        var state = g.newGame(old.players, { dealer: ((old.dealer || 0) + 1) % n, target: old.target });
+        var nd = g.nextDealer ? g.nextDealer(old.dealer || 0, n) : ((old.dealer || 0) + 1) % n;   // each game deals its own way round
+        var state = g.newGame(old.players, { dealer: nd, target: old.target });
         state.started = new Date().toISOString();
         state.id = newId();
         putMatch(g.id, state, old.id); view.match = state.id; ui = {}; draw(); window.scrollTo(0, 0);

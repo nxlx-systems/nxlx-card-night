@@ -91,13 +91,15 @@
     if (score(state).winner !== null || !complete(round)) return state;
     var r = { cards: round.cards, coins: round.coins, settebello: round.settebello, primiera: round.primiera, scopas: {}, dealer: state.dealer };
     state.players.forEach(function (p) { r.scopas[p] = round.scopas && round.scopas[p] > 0 ? Math.floor(round.scopas[p]) : 0; });
-    return copy(state, { rounds: state.rounds.concat([r]), dealer: (state.dealer + 1) % state.players.length });
+    return copy(state, { rounds: state.rounds.concat([r]), dealer: nextDealer(state.dealer, state.players.length) });
   }
   function undo(state) {
     if (!state.rounds.length) return state;
     var last = state.rounds[state.rounds.length - 1];
     return copy(state, { rounds: state.rounds.slice(0, -1), dealer: last.dealer });
   }
+  /* Seats are tapped going left around the table. Scopa deals to the right, so the deal moves one seat back. */
+  function nextDealer(dealer, n) { return (dealer + n - 1) % n; }
   function setDealer(state, index) { return copy(state, { dealer: index }); }
   function progress(state) { return 'Round ' + (state.rounds.length + 1) + ', first to ' + state.target; }
   function details(detail, nameOf) {
@@ -127,8 +129,8 @@
       snap({ title: who + ' plays ' + ({ J: 'a jack', K: 'a king', A: 'an ace' }[r(card)] || 'a ' + r(card)), label: 'Now on the table:', cards: table.slice(), text: say, took: took });
     }
     play('Max', 'JS', 'A jack is worth 8. No 8 is on the table, but {3C} and {5H} add up to 8, so Max takes both, with his jack, into his pile.');
-    play('Lia', '4D', 'Nothing on the table is a 4, and no cards add up to 4, so Lia\'s {4D} stays on the table.');
-    play('Max', 'KC', 'A king is worth 10. {6S} and {4D} add up to 10, but {KD} matches his king exactly, and one matching card must be taken first. Max takes {KD}.');
+    play('Lia', '4D', 'Lia could take {KD} with her {KH}, but any card may be played. She plays {4D}: nothing on the table is a 4, and no cards add up to 4, so it stays on the table.');
+    play('Max', 'KC', 'A king is worth 10. {6S} and {4D} add up to 10, but {KD} matches his king exactly, and a matching card must be taken instead of a group. Max takes {KD}.');
     play('Lia', 'KH', 'Lia\'s king takes {6S} and {4D}, which add up to 10. The table is now empty: a [scopa], worth 1 point.');
     play('Max', '7D', 'Nothing to take, so Max has to leave his {7D} on the table. That hurts: it is the [settebello], and Lia may take it.');
     play('Lia', '5C', 'Lia cannot take the 7 with a 5. Her {5C} stays. Both hands are empty, so Lia deals three more cards each, and none to the table.');
@@ -178,10 +180,10 @@
         'After each round, the deal passes to the right.'
       ] },
       { title: 'Your turn', body: [
-        'Play one card from your hand, face up.',
+        'Play one card from your hand, face up. You may play any card you hold, even one that takes nothing.',
         { list: [
           'If a card on the table has the same value, take it. If several do, pick one.',
-          'If none has the same value, but some cards add up to yours, take them all. A 7 could take {3H} and {4S}.',
+          'If none has the same value, but two or more cards add up to yours, take that group. If more than one group adds up, pick one. A 7 could take {3H} and {4S}.',
           'If one card matches, you must take that card, not a group that adds up. A king takes a king, not a 6 and a 4.',
           'If your card can capture, it must. If it cannot, it stays on the table.'
         ] },
@@ -200,7 +202,7 @@
       ] },
       { title: 'Winning', body: [
         'Scores are added up at the end of each round. The first player to reach 11 wins.',
-        'If two players pass 11 in the same round, the higher score wins. If they are level, play another round.',
+        'If two players reach 11 or more in the same round, the higher score wins. If they are level, play another round.',
         'Some tables play to 21 for a longer game.',
         'Next, follow the first deal of a round, and see how a round is counted.'
       ] }
@@ -210,13 +212,15 @@
   var logic = {
     TARGET: TARGET, RANKS: RANKS, PRIME: PRIME, CATEGORIES: CATEGORIES,
     value: value, captures: captures, primiera: primiera, roundPoints: roundPoints, complete: complete,
-    newGame: newGame, score: score, addRound: addRound, undo: undo, setDealer: setDealer, progress: progress, exampleSteps: exampleSteps
+    newGame: newGame, score: score, addRound: addRound, nextDealer: nextDealer, undo: undo, setDealer: setDealer, progress: progress, exampleSteps: exampleSteps
   };
 
   /* ---------- the score screen ---------- */
   var HELP = {
     cards: 'Count the cards in each pile. With two players, 21 or more wins it, and 20 each is a tie.',
     coins: 'Count the diamonds in each pile. With two players, 6 or more wins it, and 5 each is a tie.',
+    cards3: 'Count the cards in each pile. Most cards wins it. If the top two have the same, nobody gets it.',
+    coins3: 'Count the diamonds in each pile. Most diamonds wins it. If the top two have the same, nobody gets it.',
     settebello: 'Who has the {7D}?',
     primiera: 'Each player\'s best card in each suit, added up. Not sure? Work it out below.'
   };
@@ -224,7 +228,8 @@
     var el = ctx.el, state = ctx.state, ui = ctx.ui, result = score(state), over = result.winner !== null;
     var box = el('div');
     function name(p) { return ctx.player(p).name; }
-    if (!ui.round) ui.round = { scopas: {} };
+    /* Answers belong to one round. If the game moved on (an undo, another window), they start fresh. */
+    if (!ui.round || ui.roundFor !== state.rounds.length) { ui.round = { scopas: {} }; ui.best = null; ui.roundFor = state.rounds.length; }
     var round = ui.round;
 
     if (over) {
@@ -259,7 +264,8 @@
         el('span', { class: 'small', text: 'Play the round at the table. When the last card is played, the last player to capture takes what is left. Then answer these.' })]));
       CATEGORIES.forEach(function (c) {
         card.appendChild(el('div', { class: 'cap filter-cap', text: c.name }));
-        card.appendChild(ctx.rich ? ctx.rich(HELP[c.id]) : el('p', { class: 'small', text: HELP[c.id] }));
+        var help = state.players.length > 2 && HELP[c.id + '3'] ? HELP[c.id + '3'] : HELP[c.id];
+        card.appendChild(ctx.rich ? ctx.rich(help) : el('p', { class: 'small', text: help }));
         var row = el('div', { class: 'row' });
         state.players.concat(c.canTie ? ['tie'] : []).forEach(function (p) {
           row.appendChild(el('button', { class: 'chip', pressed: round[c.id] === p, label: c.name + ': ' + (p === 'tie' ? 'a tie, nobody' : name(p)),
@@ -306,8 +312,8 @@
     });
     log.appendChild(list);
     log.appendChild(el('div', { class: 'row' }, [
-      el('button', { text: 'Undo last round', disabled: !state.rounds.length, on: function () { ui.round = null; ctx.save(undo(state)); } }),
-      over ? null : el('button', { text: 'Change dealer', on: function () { ctx.save(setDealer(state, (state.dealer + 1) % state.players.length)); } })
+      el('button', { text: 'Undo last round', disabled: !state.rounds.length, on: function () { ui.round = null; ui.best = null; ctx.save(undo(state)); } }),
+      over ? null : el('button', { text: 'Change dealer', on: function () { ctx.save(setDealer(state, nextDealer(state.dealer, state.players.length))); } })
     ]));
     box.appendChild(log);
     return box;
@@ -326,7 +332,7 @@
           PRIME_CHOICES.concat(['none']).forEach(function (rk) {
             var label = rk === 'J' ? 'J Q K' : rk === 'none' ? 'None' : rk;
             row.appendChild(el('button', { class: 'chip small-chip', pressed: best[si] === rk, label: name(p) + ', ' + s + ': ' + (rk === 'none' ? 'no card' : label),
-              text: label, on: function () { best[si] = best[si] === rk ? null : rk; ctx.redraw(); } }));
+              text: label, on: function () { best[si] = best[si] === rk ? null : rk; if (ui.fromHelper) { round.primiera = undefined; ui.fromHelper = false; } ctx.redraw(); } }));
           });
           d.appendChild(row);
         });
@@ -339,8 +345,9 @@
         var vals = state.players.map(function (p) { return totalsNow[p] === null ? -1 : totalsNow[p]; });
         var hi = Math.max.apply(null, vals), tops = state.players.filter(function (p, i) { return vals[i] === hi && hi >= 0; });
         var winner = tops.length === 1 ? tops[0] : 'tie';
-        d.appendChild(el('button', { class: 'wide', text: winner === 'tie' ? 'Use this: a tie, nobody gets it' : 'Use this: ' + name(winner) + ' wins the primiera',
-          on: function () { round.primiera = winner; ctx.redraw(); } }));
+        var nobody = hi < 0;
+        d.appendChild(el('button', { class: 'wide', text: nobody ? 'Use this: nobody has all four suits, nobody gets it' : winner === 'tie' ? 'Use this: a tie, nobody gets it' : 'Use this: ' + name(winner) + ' wins the primiera',
+          on: function () { round.primiera = winner; ui.fromHelper = true; ctx.redraw(); } }));
       }
       return d;
     }
@@ -363,6 +370,8 @@
     score: score,
     progress: progress,
     details: details,
+    nextDealer: nextDealer,
+    goodState: function (m) { return Array.isArray(m.rounds) && typeof m.target === 'number'; },
     screen: screen
   };
 

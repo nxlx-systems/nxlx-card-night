@@ -74,10 +74,11 @@ test('playing to 21', () => {
   assert.equal(L.score(g).winner, null);
 });
 
-test('the deal passes on after each round, and undo brings it back', () => {
-  let g = L.newGame(['a', 'b', 'c'], { dealer: 1 });
+test('the deal passes to the right after each round, and undo brings it back', () => {
+  let g = L.newGame(['a', 'b', 'c'], { dealer: 1 });   // seats are tapped going left, so the right is one seat back
   g = L.addRound(g, R('a', 'a', 'a', 'a', {}));
-  assert.equal(g.dealer, 2);
+  assert.equal(g.dealer, 0);
+  assert.equal(L.nextDealer(0, 3), 2);
   g = L.undo(g);
   assert.equal(g.dealer, 1);
   assert.equal(g.rounds.length, 0);

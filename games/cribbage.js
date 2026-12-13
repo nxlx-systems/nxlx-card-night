@@ -494,6 +494,7 @@
     newGame: newGame,
     score: score,
     progress: progress,
+    goodState: function (m) { return Array.isArray(m.entries) && typeof m.hand === 'number'; },
     /* Lines for the history page's details. */
     details: function (detail, nameOf) {
       if (!detail || !Array.isArray(detail.entries)) return [];
