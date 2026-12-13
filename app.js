@@ -171,6 +171,7 @@
   var MARKS = /\[([^\]|]+)(?:\|([^\]]+))?\]|\{((?:10|[2-9AJQK])[SHDC])\}/g;
   function rich(tag, text, glossary, where, cls) {
     var box = el(tag, cls ? { class: cls } : null), last = 0, m, opened = null;
+    var meaningId = 'meaning-' + String(where).replace(/[^a-z0-9]/gi, '-');
     MARKS.lastIndex = 0;
     while ((m = MARKS.exec(text))) {
       if (m.index > last) box.appendChild(document.createTextNode(text.slice(last, m.index)));
@@ -179,17 +180,20 @@
         var key = (m[2] || m[1]).toLowerCase(), word = glossary && glossary[key];
         if (!word) box.appendChild(document.createTextNode(m[1]));
         else {
-          var isOpen = ui.term && ui.term.key === key && ui.term.at === where;
+          var isOpen = !!(ui.term && ui.term.key === key && ui.term.at === where);
           if (isOpen) opened = word;
-          box.appendChild(el('button', { class: 'term', text: m[1], 'aria-expanded': isOpen ? 'true' : 'false', label: m[1] + ': what it means',
-            on: (function (k) { return function () { ui.term = isOpen ? null : { key: k, at: where }; draw(); }; })(key) }));
+          box.appendChild(el('button', { class: 'term', text: m[1], 'aria-expanded': isOpen ? 'true' : 'false', 'aria-controls': isOpen ? meaningId : null, label: m[1] + ': what it means',
+            on: (function (k, wasOpen) { return function () { ui.term = wasOpen ? null : { key: k, at: where }; draw(); }; })(key, isOpen) }));
         }
       }
       last = MARKS.lastIndex;
     }
     if (last < text.length) box.appendChild(document.createTextNode(text.slice(last)));
     if (!opened) return box;
-    return el('div', null, [box, el('div', { class: 'meaning', role: 'status' }, [el('b', { text: opened.word + ': ' }), rich('span', opened.means, null, where + '/m')])]);
+    /* The meaning opens right under the line. Inside a list row it stays in the row, so the list stays a list. */
+    var meaning = el(tag === 'p' ? 'div' : 'span', { class: 'meaning', id: meaningId }, [el('b', { text: opened.word + ': ' }), rich('span', opened.means, null, where + '/m')]);
+    if (tag !== 'p') { box.appendChild(meaning); return box; }
+    return el('div', null, [box, meaning]);
   }
   function richBlock(item, glossary, where) {
     if (typeof item === 'string') return rich('p', item, glossary, where);
@@ -224,7 +228,7 @@
     }
     main.appendChild(el('details', { class: 'card contents' }, [el('summary', { text: 'All pages' }),
       el('ul', { class: 'plain' }, pages.map(function (p, i) {
-        return el('li', null, [el('button', { class: 'quiet', text: (i + 1) + '. ' + p.title, pressed: i === at, on: function () { turn(i); } })]);
+        return el('li', null, [el('button', { class: 'quiet', text: (i + 1) + '. ' + p.title, 'aria-current': i === at ? 'page' : null, on: function () { turn(i); } })]);
       }))]));
   }
   /* The worked example: one real deal, step by step. Every point comes from the game's own scoring. */
@@ -244,15 +248,16 @@
     head.appendChild(el('p', { class: 'match-scores', text: Object.keys(st.totals).map(function (k) { return k + ' ' + st.totals[k]; }).join(' · ') }));
     box.appendChild(head);
     box.appendChild(el('div', { class: 'row' }, [
-      n > 0 ? el('button', { text: 'Back a step', on: function () { ui.step = n - 1; draw(); } }) : null,
-      n < ex.steps.length - 1 ? el('button', { class: 'primary', text: 'Next step', on: function () { ui.step = n + 1; draw(); } }) : null
+      n > 0 ? el('button', { text: 'Back a step', on: function () { ui.step = n - 1; ui.focusWanted = true; draw(); } }) : null,
+      n < ex.steps.length - 1 ? el('button', { class: 'primary', text: 'Next step', on: function () { ui.step = n + 1; ui.focusWanted = true; draw(); } }) : null
     ]));
   }
 
   /* ---------- views ---------- */
   function go(next) {
-    if (view.name === 'score') pruneFinished(view.id);
-    view = next; ui = {}; paint(); window.scrollTo(0, 0);
+    /* Rules from a game keep the game screen as it was, half-tapped cards included. */
+    if (view.name === 'score' && next.name !== 'learn') pruneFinished(view.id);
+    view = next; ui = next.ui || {}; delete next.ui; paint(); window.scrollTo(0, 0);
     (backButton.hidden ? title : backButton).focus({ preventScroll: true });
   }
   function describe(node) {
@@ -451,7 +456,7 @@
       return;
     }
     if (g.learn) main.appendChild(el('div', { class: 'row tools' }, [el('button', { text: 'Rules', label: 'Rules of ' + g.name + '. Your game is kept.',
-      on: function () { go({ name: 'learn', id: g.id, page: 0, from: { name: 'score', id: g.id, match: view.match } }); } })]));
+      on: function () { go({ name: 'learn', id: g.id, page: 0, from: { name: 'score', id: g.id, match: view.match, ui: ui } }); } })]));
     main.appendChild(drawn);
     if (winnerOf(g, s.matches[at]) === null) {
       main.appendChild(el('section', { class: 'card' }, [

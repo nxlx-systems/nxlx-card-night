@@ -399,7 +399,7 @@
       var res = countHand(codes.map(parseCard), starter, isCrib);
       snap({ title: title, text: say, label: 'With the starter:', cards: codes.concat([EXAMPLE.starter]), lines: add(who, res.lines.map(function (l) { return { what: l.what, points: l.points }; })) });
     }
-    show('Ben', EXAMPLE.hands.Ben, false, 'Ben counts his hand', 'Now the [show]. Ben did not deal, so he counts first. His four cards and the starter score a lot: two 5s, so every 15 can be made twice, and two runs.');
+    show('Ben', EXAMPLE.hands.Ben, false, 'Ben counts his hand', 'Now the [show]. Ben did not deal, so he counts first. He has two 5s, one in his hand and the starter, so each fifteen can be made once with each 5, and so can the run 4 5 6. That is why some lines look the same: each uses a different 5. His jack is a spade, the same suit as the starter, so he also scores 1 for [his nobs|nobs].');
     show('Ana', EXAMPLE.hands.Ana, false, 'Ana counts her hand', 'Ana counts next, because the dealer counts last. The starter turns her 6 7 8 9 into a run of five.');
     show('Ana', EXAMPLE.thrown.Ben.concat(EXAMPLE.thrown.Ana), true, 'Ana counts the crib', 'Last, Ana turns over the crib and counts it with the starter, as a hand of her own. Each card worth 10 makes 15 with the 5.');
     steps[steps.length - 1].text += ' After one deal it is Ben ' + totals.Ben + ', Ana ' + totals.Ana + '. Ben deals the next hand.';
@@ -409,16 +409,16 @@
   /* ---------- the learning pages, in our own words ---------- */
   var GLOSSARY = {
     dealer: { word: 'Dealer', means: 'The player who shares out the cards this hand. The deal moves one player to the left each hand. The dealer owns the crib.' },
-    crib: { word: 'Crib', means: 'A spare hand made of the cards the players put aside after the deal. It belongs to the dealer and is counted last.' },
+    crib: { word: 'Crib', means: 'A spare hand of four cards, made of the cards the players put aside after the deal (with three players, one card comes straight from the deck). It belongs to the dealer and is counted last.' },
     cut: { word: 'Cut', means: 'Lift part of the deck off the top, so the card below can be turned over.' },
     starter: { word: 'Starter', means: 'The card turned face up after the cut. It counts as a fifth card in every hand and in the crib.' },
     heels: { word: 'His heels', means: 'When the starter is a jack, the dealer scores 2 straight away.' },
-    count: { word: 'Running count', means: 'The total of the cards laid so far in the play. It can never go past 31.' },
+    count: { word: 'Running count', means: 'The total of the cards laid since the count last went back to 0. It can never go past 31.' },
     go: { word: 'Go', means: 'What you say when you cannot lay a card without taking the count past 31. The last player to lay a card scores 1.' },
     fifteen: { word: 'Fifteen', means: 'Cards whose values add up to exactly 15, such as {7C} {8D}, or {5H} {KS}. Worth 2.' },
     pair: { word: 'Pair', means: 'Two cards of the same rank, such as {9H} {9S}. Worth 2. A queen and a king are not a pair, even though both are worth 10.' },
     run: { word: 'Run', means: 'Three or more cards in order, with no gaps, such as {3C} {4H} {5S}. Suits do not matter. Worth 1 point for each card.' },
-    flush: { word: 'Flush', means: 'All four cards of a hand in the same suit. Worth 4, or 5 if the starter matches too.' },
+    flush: { word: 'Flush', means: 'All four cards of a hand in the same suit. Worth 4, or 5 if the starter matches too. In the crib, a flush only counts if all five cards are one suit, for 5.' },
     nobs: { word: 'His nobs', means: 'A jack in your hand of the same suit as the starter. Worth 1.' },
     show: { word: 'The show', means: 'The part of each hand after the play, when everyone counts their cards with the starter.' },
     play: { word: 'The play', means: 'The part of each hand where players take turns laying cards and keeping the running count.' },
@@ -454,7 +454,7 @@
       ] },
       { title: 'Your turn: the play', body: [
         'The player to the left of the dealer goes first. Take turns laying one card face up in front of you and saying the new total, the [running count|count]. Keep your own cards in front of you.',
-        'The count can never go past 31. If you cannot lay a card without going past 31, say "[go]". The others carry on laying cards if they can.',
+        'The count can never go past 31. If you can lay a card, you must. If you cannot lay any card without going past 31, say "[go]". The others carry on laying cards if they can.',
         'When no one can lay a card, the last player who did scores 1 for the go, or 2 if the count is exactly 31. The count goes back to 0, and the player after the one who laid the last card starts again.',
         'You score when the card you lay makes:',
         { points: [['A count of exactly 15', '2'], ['A count of exactly 31', '2'], ['A [pair] with the card before it', '2'], ['Three of the same rank in a row', '6'], ['Four of the same rank in a row', '12'], ['A [run] of three or more with the cards before it, in any order', '1 a card']] },
