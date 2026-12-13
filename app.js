@@ -61,8 +61,20 @@
     return p;
   }
 
-  /* ---------- one saved slot per game ---------- */
-  function slot(id) { return read('game.' + id, { v: 1, current: null, last: [] }); }
+  /* ---------- saved games: any number in progress for each kind of game ---------- */
+  function slot(id) {
+    var s = read('game.' + id, { v: 2, matches: [], last: [] });
+    if (!Array.isArray(s.matches)) {
+      /* The first builds kept one game per kind, under `current`. Carry it over once. */
+      var old = s.current && Array.isArray(s.current.players) ? s.current : null;
+      if (old && !old.id) old.id = newId();
+      s = { v: 2, matches: old ? [old] : [], last: Array.isArray(s.last) ? s.last : [] };
+      saveSlot(id, s);
+    }
+    s.matches = s.matches.filter(function (m) { return m && m.id && Array.isArray(m.players); });
+    if (!Array.isArray(s.last)) s.last = [];
+    return s;
+  }
   function saveSlot(id, data) { return write('game.' + id, data); }
   /* A finished game has one history record. It is replaced if the result changes (an undo, then a
      different winner) and removed if the game is reopened. */
@@ -80,11 +92,22 @@
   /* Calls into a game are guarded, so a fault in one game cannot blank the page. */
   function safely(fn, fallback) { try { return fn(); } catch (err) { return fallback; } }
   function winnerOf(g, state) { return safely(function () { return g.score(state).winner; }, null); }
-  function inProgress(id) {
-    var g = games[id], s = slot(id);
-    return !!(g && s.current && Array.isArray(s.current.players) && winnerOf(g, s.current) === null);
+  function openMatches(id) {
+    var g = games[id];
+    return g ? slot(id).matches.filter(function (m) { return winnerOf(g, m) === null; }) : [];
   }
-  function clearMatch(id) { var s = slot(id); s.current = null; saveSlot(id, s); }
+  function clearMatch(id, matchId) {
+    var s = slot(id);
+    s.matches = s.matches.filter(function (m) { return m.id !== matchId; });
+    saveSlot(id, s);
+  }
+  /* A finished game lives on in the history, not on the shelf. */
+  function pruneFinished(id) {
+    var g = games[id];
+    if (!g) return;
+    var s = slot(id), keep = s.matches.filter(function (m) { return winnerOf(g, m) === null; });
+    if (keep.length !== s.matches.length) { s.matches = keep; saveSlot(id, s); }
+  }
   function when(iso) {
     var d = new Date(iso);
     if (!iso || isNaN(d.getTime())) return '';
@@ -100,21 +123,32 @@
       el('p', { class: 'small', text: [far, began ? 'Started ' + began : ''].filter(Boolean).join(' \u00b7 ') })];
   }
   /* Delete asks once more before it throws a game away. */
-  function deleteButton(id) {
-    var asking = ui.deleting === id;
+  function deleteButton(id, matchId) {
+    var asking = ui.deleting === matchId;
     return el('div', null, [
       /* "Keep it" takes the place of the first tap, so a double tap cannot delete. */
       asking ? el('button', { class: 'quiet', text: 'Keep it', on: function () { ui.deleting = null; draw(); } })
-        : el('button', { class: 'quiet', text: 'Delete this game', on: function () { ui.deleting = id; draw(); } }),
+        : el('button', { class: 'quiet', text: 'Delete this game', on: function () { ui.deleting = matchId; draw(); } }),
       asking ? el('button', { class: 'quiet', text: 'Yes, delete this game', on: function () {
-        clearMatch(id); ui.deleting = null; ui.replace = false; paint(); title.focus({ preventScroll: true });
+        clearMatch(id, matchId); ui.deleting = null; paint(); title.focus({ preventScroll: true });
       } }) : null,
       asking ? el('p', { class: 'warn', role: 'alert', text: 'This throws the game away. It cannot be brought back.' }) : null
     ]);
   }
+  function matchCard(g, m, withName) {
+    return el('section', { class: 'card resume' }, [
+      el('div', { class: 'cap', text: 'Game in progress' }),
+      withName ? el('h2', { text: g.name }) : null
+    ].concat(matchFacts(g, m), [
+      el('button', { class: 'primary wide', text: 'Resume', label: 'Resume ' + g.name + ': ' + m.players.map(function (p) { return player(p).name; }).join(', '),
+        on: function () { go({ name: 'score', id: g.id, match: m.id }); } }),
+      deleteButton(g.id, m.id)
+    ]));
+  }
 
   /* ---------- views ---------- */
   function go(next) {
+    if (view.name === 'score') pruneFinished(view.id);
     view = next; ui = {}; paint(); window.scrollTo(0, 0);
     (backButton.hidden ? title : backButton).focus({ preventScroll: true });
   }
@@ -163,16 +197,8 @@
         el('button', { class: 'primary', text: 'Start', on: function () { write('welcomed', true); draw(); } })
       ]));
     }
-    var open = gameIds.filter(inProgress);
-    open.forEach(function (id) {
-      var g = games[id], s = slot(id).current;
-      main.appendChild(el('section', { class: 'card resume' }, [
-        el('div', { class: 'cap', text: 'Game in progress' }),
-        el('h2', { text: g.name })
-      ].concat(matchFacts(g, s), [
-        el('button', { class: 'primary wide', text: 'Resume', on: function () { go({ name: 'score', id: id }); } }),
-        deleteButton(id)
-      ])));
+    gameIds.forEach(function (id) {
+      openMatches(id).forEach(function (m) { main.appendChild(matchCard(games[id], m, true)); });
     });
     main.appendChild(el('div', { class: 'cap shelf-cap', text: 'Games' }));
     gameIds.forEach(function (id) {
@@ -194,20 +220,12 @@
   }
 
   function gamePage(g) {
-    var open = inProgress(g.id);
-    if (open) {
-      main.appendChild(el('section', { class: 'card resume' }, [el('div', { class: 'cap', text: 'Game in progress' })].concat(matchFacts(g, slot(g.id).current), [
-        el('button', { class: 'primary wide', text: 'Resume', on: function () { go({ name: 'score', id: g.id }); } }),
-        deleteButton(g.id)
-      ])));
-    }
+    var open = openMatches(g.id);
+    open.forEach(function (m) { main.appendChild(matchCard(g, m, false)); });
     main.appendChild(el('section', { class: 'card' }, [
       el('p', { text: g.tagline }),
       el('p', { class: 'small', text: g.playersNote || '' }),
-      el('button', { class: open ? 'wide' : 'primary wide', text: ui.replace ? 'Yes, start a new game' : 'Start a new game', on: function () {
-        if (open && !ui.replace) { ui.replace = true; draw(); } else go({ name: 'setup', id: g.id });
-      } }),
-      ui.replace ? el('p', { class: 'warn', role: 'alert', text: 'A game is in progress. Starting a new one throws it away.' }) : null
+      el('button', { class: open.length ? 'wide' : 'primary wide', text: open.length ? 'Start another game' : 'Start a new game', on: function () { go({ name: 'setup', id: g.id }); } })
     ]));
   }
 
@@ -255,20 +273,24 @@
       el('button', { class: 'primary wide', disabled: !enough, text: 'Start ' + g.name, on: function () {
         var state = g.newGame(ui.picked, { dealer: ui.dealer });
         state.started = new Date().toISOString();
-        saveSlot(g.id, { v: 1, current: state, last: ui.picked.slice() });
-        go({ name: 'score', id: g.id });
+        state.id = newId();
+        s.matches.push(state); s.last = ui.picked.slice();
+        saveSlot(g.id, s);
+        go({ name: 'score', id: g.id, match: state.id });
       } })
     ]));
   }
 
   function scoreScreen(g) {
-    var s = slot(g.id);
-    if (!s.current || !Array.isArray(s.current.players)) { go({ name: 'game', id: g.id }); return; }
+    var s = slot(g.id), at = -1;
+    s.matches.forEach(function (m, i) { if (m.id === view.match) at = i; });
+    if (at < 0) { go({ name: 'game', id: g.id }); return; }
     var ctx = {
-      el: el, state: s.current, ui: ui, player: player,
+      el: el, state: s.matches[at], ui: ui, player: player,
       redraw: draw,
       save: function (next) {
-        s.current = next;
+        next.id = view.match;
+        s.matches[at] = next;
         ui.ending = false;
         var result = g.score(next);
         if (result.winner !== null) {
@@ -281,12 +303,13 @@
         saveSlot(g.id, s); draw();
       },
       playAgain: function () {
-        var old = s.current, n = old.players.length;
+        var old = s.matches[at], n = old.players.length;
         var state = g.newGame(old.players, { dealer: ((old.dealer || 0) + 1) % n });
         state.started = new Date().toISOString();
-        s.current = state; saveSlot(g.id, s); ui = {}; draw(); window.scrollTo(0, 0);
+        state.id = newId();
+        s.matches[at] = state; saveSlot(g.id, s); view.match = state.id; ui = {}; draw(); window.scrollTo(0, 0);
       },
-      leave: function () { clearMatch(g.id); go({ name: 'shelf' }); }
+      leave: function () { clearMatch(g.id, view.match); go({ name: 'shelf' }); }
     };
     var drawn = safely(function () { return g.screen(ctx); }, null);
     if (!drawn) {
@@ -297,11 +320,11 @@
       return;
     }
     main.appendChild(drawn);
-    if (winnerOf(g, s.current) === null) {
+    if (winnerOf(g, s.matches[at]) === null) {
       main.appendChild(el('section', { class: 'card' }, [
         ui.ending ? el('button', { class: 'quiet', text: 'Carry on playing', on: function () { ui.ending = false; draw(); } })
           : el('button', { class: 'quiet', text: 'End this game without a winner', on: function () { ui.ending = true; draw(); } }),
-        ui.ending ? el('button', { class: 'quiet', text: 'Yes, end this game', on: function () { clearMatch(g.id); go({ name: 'shelf' }); } }) : null,
+        ui.ending ? el('button', { class: 'quiet', text: 'Yes, end this game', on: function () { clearMatch(g.id, view.match); go({ name: 'shelf' }); } }) : null,
         ui.ending ? el('p', { class: 'warn', role: 'alert', text: 'This throws the game away. It cannot be brought back.' }) : null
       ]));
     }
@@ -329,7 +352,7 @@
     draw();
     fetch('version.json').then(function (r) { return r.json(); }).then(function (v) {
       gameIds = Array.isArray(v.games) ? v.games : [];
-      loadGames(gameIds, draw);
+      loadGames(gameIds, function () { gameIds.forEach(pruneFinished); draw(); });
     }).catch(function () {
       main.textContent = '';
       main.appendChild(el('p', { class: 'warn', text: 'The list of games could not be read. Open the app from its web address and try again.' }));

@@ -7,6 +7,7 @@ First build, not public.
 - The game shelf, with a welcome for first-time players.
 - One shared list of players. Each game picks who is playing and remembers who played last.
 - Cribbage for two or three players: tap what scored during play, count each hand and the crib with every point explained, first to 121, skunks named.
+- Any number of games can be in progress at once, even of the same kind.
 - A game in progress is kept. The shelf shows who is playing, the score, the hand and when it began, with Resume and Delete.
 - Counting the hands is a guided walk: each hand opens in the right order, then the crib.
 - Works offline once opened from its web address.
