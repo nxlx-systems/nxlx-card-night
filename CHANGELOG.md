@@ -12,6 +12,8 @@ First build, not public.
 - Counting the hands is a guided walk: each hand opens in the right order, then the crib.
 - Scopa for two or three players, to 11 or 21: answer who took most cards, most coins, the settebello and the primiera (with a helper that adds it up), count the scopas. Learning pages and one round to step through.
 - Hearts for three to five players, to 100 or 50: count each player's hearts and tap who took the queen of spades; the pass for each hand is shown and a moon shot is spotted by itself, scored either way. Learning pages and three tricks to step through.
+- Spades for four in two partnerships, to 500 or 300: enter the bids before the hand (nil, and blind nil for a side 100 behind) and the tricks after; bags are counted and every 10 cost 100. Learning pages and one hand to step through.
+- Partnerships: partners sit opposite, share a score, and share the win in History.
 - Learn to play Cribbage: six short pages, card words you can tap to see what they mean, small card pictures, and one whole deal to step through with every point explained.
 - A Rules button on the score screen opens the pages and brings you back to your game.
 - History of finished games, filtered by game and by player, with win counts.

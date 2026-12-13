@@ -90,6 +90,8 @@
     var n = cleanName(name).toLowerCase();
     return activePlayers().some(function (p) { return p.id !== exceptId && p.name.toLowerCase() === n; });
   }
+  /* A game won by partners records both of them. Older records hold one winner. */
+  function winnersOf(r) { return Array.isArray(r.winners) && r.winners.length ? r.winners : [r.winner]; }
   function displayName(record, id) {
     var known = players().list.some(function (p) { return p.id === id; });
     return known ? player(id).name : ((record.names || [])[record.players.indexOf(id)] || 'Someone');
@@ -383,7 +385,7 @@
     var tally = {};
     shown.forEach(function (r) {
       r.players.forEach(function (p) { tally[p] = tally[p] || { played: 0, won: 0 }; tally[p].played++; });
-      if (tally[r.winner]) tally[r.winner].won++;
+      winnersOf(r).forEach(function (w) { if (tally[w]) tally[w].won++; });   // partners share a win
     });
     var order = Object.keys(tally).sort(function (a, b) { return tally[b].won - tally[a].won || tally[b].played - tally[a].played; });
     var wins = el('section', { class: 'card' }, [el('div', { class: 'cap', text: 'Wins' + (f.game ? ' at ' + gameName(f.game) : '') })]);
@@ -403,7 +405,7 @@
       var scores = r.players.map(function (p) { return displayName(r, p) + ' ' + (r.totals[p] || 0); }).join(' · ');
       var card = el('section', { class: 'card' }, [
         el('div', { class: 'cap', text: gameName(r.game) + (when(r.ended) ? ' · ' + when(r.ended) : '') }),
-        el('h2', { text: r.players.indexOf(r.winner) < 0 ? 'No winner recorded' : displayName(r, r.winner) + ' won' + (extra && extra.skunk ? ', a ' + extra.skunk : '') }),
+        el('h2', { text: r.players.indexOf(r.winner) < 0 ? 'No winner recorded' : winnersOf(r).map(function (w) { return displayName(r, w); }).join(' and ') + ' won' + (extra && extra.skunk ? ', a ' + extra.skunk : '') }),
         el('p', { class: 'match-scores', text: scores })
       ]);
       if (open) {
@@ -745,8 +747,10 @@
     var lines = [el('h2', { text: 'Welcome back' }),
       el('p', { text: open ? open + (open === 1 ? ' game' : ' games') + ' in progress.' : 'No games in progress. Pick a game to start one.' })];
     if (last && Array.isArray(last.players) && last.totals) {
-      var others = last.players.filter(function (p) { return p !== last.winner; }).map(function (p) { return last.totals[p] || 0; });
-      var who = displayName(last, last.winner);
+      var won = winnersOf(last);
+      var others = [];
+      last.players.filter(function (p) { return won.indexOf(p) < 0; }).forEach(function (p) { var t = last.totals[p] || 0; if (!(games[last.game] && games[last.game].teams) || others.indexOf(t) < 0) others.push(t); });   // partners share one score
+      var who = won.map(function (w) { return displayName(last, w); }).join(' and ');
       var what = games[last.game] ? games[last.game].name : last.game;
       lines.push(el('p', { class: 'small', text: 'Last finished: ' + what + ', ' + who + ' won ' + (last.totals[last.winner] || 0) + ' to ' + others.join(' and ') + '.' }));
     }
@@ -818,7 +822,7 @@
     var min = g.players[0], max = g.players[1];
     var who = el('section', { class: 'card' }, [
       el('h2', { text: 'Who is playing?' }),
-      el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Tap them in order going left around the table.' })
+      el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Tap them in order going left around the table.' + (g.teams ? ' Partners sit opposite: seats 1 and 3 play seats 2 and 4.' : '') })
     ]);
     var row = el('div', { class: 'row' });
     data.list.filter(function (p) { return !p.hidden; }).forEach(function (p) {
@@ -898,7 +902,7 @@
         if (result.winner !== null) {
           if (!next.recordId) next.recordId = newId();
           putHistory({ id: next.recordId, game: g.id, ended: new Date().toISOString(), started: next.started, players: next.players.slice(),
-            names: next.players.map(function (p) { return player(p).name; }), totals: result.totals, winner: result.winner, detail: next });
+            names: next.players.map(function (p) { return player(p).name; }), totals: result.totals, winner: result.winner, winners: result.winners || [result.winner], detail: next });
         } else if (next.recordId) {
           dropHistory(next.recordId);   // the win was undone
         }
