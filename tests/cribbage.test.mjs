@@ -206,3 +206,59 @@ test('the game module has the parts the shell needs', () => {
   for (const key of ['id', 'name', 'tagline', 'players', 'minutes', 'dataVersion', 'newGame', 'score', 'screen']) assert.ok(game[key] !== undefined, key);
   assert.equal(game.id, 'cribbage');
 });
+
+/* ---------- the play and the learning pages ---------- */
+const P = (...codes) => codes.map((c) => ({ r: L.RANKS.indexOf(c.slice(0, -1)) + 1, s: 'SHDC'.indexOf(c.slice(-1)) }));
+const pts = (lines) => lines.reduce((s, l) => s + l.points, 0);
+
+test('the play scores fifteens, thirty-one, pairs and runs for the card just laid', () => {
+  assert.equal(pts(L.pegPoints(P('7H', '8S'))), 2);                  // fifteen
+  assert.equal(pts(L.pegPoints(P('KH', 'QS', 'AC'))), 0);
+  assert.deepEqual(L.pegPoints(P('KH', 'QS', '10C', 'AD')).map((l) => l.what), ['Thirty-one']);
+  assert.equal(pts(L.pegPoints(P('4H', '4S'))), 2);
+  assert.equal(pts(L.pegPoints(P('4H', '4S', '4C'))), 6);
+  assert.equal(pts(L.pegPoints(P('3H', '3S', '3C', '3D'))), 12);
+  assert.equal(pts(L.pegPoints(P('4C', '6D', '5D'))), 5);            // fifteen and a run of three
+  assert.equal(pts(L.pegPoints(P('4C', '6D', '5D', '7C'))), 4);      // run of four
+  assert.equal(pts(L.pegPoints(P('2C', '3D', '2H'))), 0);            // a repeat breaks the run
+  assert.equal(pts(L.pegPoints(P('8D', 'JS', '9C'))), 0);            // a gap is not a run
+  assert.equal(pts(L.pegPoints(P('AS', 'KH', 'QC'))), 0);            // the ace is low
+});
+
+test('the worked example scores what the teaching says', () => {
+  const ex = L.exampleSteps();
+  const end = ex.steps[ex.steps.length - 1];
+  assert.deepEqual(end.totals, { Ben: 26, Ana: 20 });
+  const byTitle = Object.fromEntries(ex.steps.map((s) => [s.title, s]));
+  assert.equal(pts(byTitle['Ben lays a 5'].lines), 5);
+  assert.equal(pts(byTitle['Ana lays a 7'].lines), 4);
+  assert.equal(pts(byTitle['Ben counts his hand'].lines), 17);
+  assert.equal(pts(byTitle['Ana counts her hand'].lines), 9);
+  assert.equal(pts(byTitle['Ana counts the crib'].lines), 6);
+  assert.ok(end.text.includes('Ben 26, Ana 20'));
+  const counts = ex.steps.filter((s) => s.count !== undefined).map((s) => s.count);
+  assert.ok(counts.every((c) => c <= 31));
+  const seen = new Set();
+  for (const code of [...'4C 5D 6H JS 6D 7C 8D 9C KH 2D QC 10H 5S'.split(' ')]) { assert.ok(!seen.has(code)); seen.add(code); }
+});
+
+test('the hand on the scoring page counts 14, as the page says', () => {
+  const [a, b, c, d, st] = P('6H', '6S', '7C', '8D', '2C');
+  assert.equal(L.countHand([a, b, c, d], st).total, 14);
+});
+
+test('every card word and small card in the learning pages is known', () => {
+  const learn = game.learn;
+  const texts = [];
+  const walk = (x) => { if (typeof x === 'string') texts.push(x); else if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') Object.values(x).forEach(walk); };
+  walk(learn.pages);
+  walk(Object.values(learn.glossary).map((g) => g.means));
+  const ex = learn.example.steps();
+  walk(ex.intro); ex.steps.forEach((s) => walk(s.text));
+  assert.equal(learn.pages.length, 6);
+  for (const t of texts) {
+    assert.ok(!/—/.test(t), 'no em dashes: ' + t);
+    for (const m of t.matchAll(/\[([^\]|]+)(?:\|([^\]]+))?\]/g)) assert.ok(learn.glossary[(m[2] || m[1]).toLowerCase()], 'unknown card word: ' + m[0]);
+    for (const m of t.matchAll(/\{([^}]*)\}/g)) assert.match(m[1], /^(10|[2-9AJQK])[SHDC]$/, 'bad card: ' + m[0]);
+  }
+});

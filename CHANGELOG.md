@@ -10,4 +10,6 @@ First build, not public.
 - Any number of games can be in progress at once, even of the same kind.
 - A game in progress is kept. The shelf shows who is playing, the score, the hand and when it began, with Resume and Delete.
 - Counting the hands is a guided walk: each hand opens in the right order, then the crib.
+- Learn to play Cribbage: six short pages, card words you can tap to see what they mean, small card pictures, and one whole deal to step through with every point explained.
+- A Rules button on the score screen opens the pages and brings you back to your game.
 - Works offline once opened from its web address.

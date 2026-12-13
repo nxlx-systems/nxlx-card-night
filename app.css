@@ -91,4 +91,26 @@ details ul.plain li{padding:4px 0}
 .ranks button,.suits button{padding:0}
 .suits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
 .red{color:var(--red)}
+
+/* learning pages */
+.learn p,.learn li{line-height:1.5}
+.learn-list{margin:6px 0;padding-left:20px}
+.learn-list li{margin:4px 0}
+.points{margin:8px 0}
+.tip{border-left:3px solid var(--gold);padding:4px 0 4px 10px;border-radius:0;color:var(--ink)}
+.pc{display:inline-block;min-width:2.3em;margin:1px 2px;padding:0 4px;border:1px solid var(--field-line);border-radius:5px;background:var(--bg);font-weight:700;text-align:center;line-height:1.5;white-space:nowrap}
+.pc.red{color:var(--red)}
+button.term{display:inline;min-height:0;padding:0 1px;margin:0;border:none;border-bottom:2px dotted var(--accent);border-radius:0;background:none;font-weight:inherit;line-height:inherit;color:inherit;text-align:left}
+button.term[aria-expanded="true"]{background:var(--press);box-shadow:none}
+.meaning{display:block;margin:4px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);line-height:1.5}
+.learn-nav{justify-content:space-between;margin:0 0 12px}
+.learn-nav button{flex:1}
+.contents summary{color:var(--ink)}
+.contents button.quiet{text-align:left;margin:0;text-decoration:none}
+.contents button[aria-current="page"]{font-weight:800;color:var(--ink)}
+.ex-step{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px}
+.ex-step:focus{outline:none}
+.ex-cards{margin:6px 0}
+.row.pair button{flex:1}
+.row.tools{justify-content:flex-end;margin:0 0 8px}
 @media (prefers-reduced-motion: no-preference){ .track-fill{transition:width .2s} }
