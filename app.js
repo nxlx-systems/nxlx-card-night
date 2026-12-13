@@ -217,6 +217,8 @@
       ]));
     });
     if (!gameIds.length) main.appendChild(el('p', { class: 'small', text: 'Loading the games…' }));
+    /* The welcome is the only page with no way back to it, so the shelf offers one. */
+    if (read('welcomed', false)) main.appendChild(el('button', { class: 'quiet', text: 'Show the welcome again', on: function () { write('welcomed', false); draw(); window.scrollTo(0, 0); title.focus({ preventScroll: true }); } }));
   }
 
   function gamePage(g) {
