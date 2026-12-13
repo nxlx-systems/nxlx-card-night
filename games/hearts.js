@@ -113,8 +113,8 @@
       return w;
     }
     var w1 = trick('The first trick', 'Cy', ['2C', '9C', 'KC', '4C'], 'Cy holds the {2C}, so Cy leads it. Everyone follows with a club. Ana\'s king is highest, so %W takes the trick and leads next.');
-    var w2 = trick('Hearts are broken', w1, ['3D', '10D', '7H', 'JD'], 'Ana leads a diamond. Cy has no diamonds left, so Cy may play anything, and gets rid of a heart. Dee\'s jack is the highest diamond: %W takes the trick, and the heart with it. Hearts are now [broken|broken].');
-    trick('The queen of spades', w2, ['5S', '2S', 'QS', 'AS'], 'Dee leads a spade. Ana plays low. Ben has to follow suit and plays the {QS} he was passed, hoping someone plays higher. Cy\'s ace wins, so %W takes the queen: 13 points.');
+    var w2 = trick('Hearts are broken', w1, ['3D', '10D', '7H', 'JD'], 'Ana leads a diamond. Cy has no diamonds, so Cy may play anything, and gets rid of a heart. Dee\'s jack is the highest diamond: %W takes the trick, and the heart with it. Hearts are now [broken|broken].');
+    trick('The queen of spades', w2, ['5S', '2S', 'QS', 'AS'], 'Dee leads a spade. Ana plays low. Ben must play a spade, and the {QS} he was passed is his only one, so out it goes. He hopes Cy plays higher. Cy\'s ace wins, so %W takes the queen: 13 points.');
     var hand = { hearts: { Ana: 2, Ben: 6, Cy: 4, Dee: 1 }, queen: 'Cy' };
     var r = handPoints(hand, P, 'plus');
     var lines = []; P.forEach(function (p) { r.points[p].lines.forEach(function (l) { lines.push({ who: p, what: l.what, points: l.points }); }); });
@@ -134,9 +134,9 @@
     trick: { word: 'Trick', means: 'One card from each player, played in turn. The highest card of the suit that was led wins it.' },
     lead: { word: 'Lead', means: 'To play the first card of a trick. Whoever wins a trick leads the next one.' },
     follow: { word: 'Follow suit', means: 'Play a card of the same suit as the first card of the trick. You must if you can.' },
-    broken: { word: 'Hearts broken', means: 'Hearts cannot be led until someone has played a heart on a trick of another suit.' },
+    broken: { word: 'Hearts broken', means: 'Hearts cannot be led until someone has played a heart on a trick of another suit, unless the leader holds nothing but hearts.' },
     queen: { word: 'The queen of spades', means: 'The most dangerous card: whoever takes it scores 13 points.' },
-    moon: { word: 'Shooting the moon', means: 'Taking every heart and the queen of spades in one hand. The shooter scores nothing and everyone else scores 26.' },
+    moon: { word: 'Shooting the moon', means: 'Taking every heart and the queen of spades in one hand. The shooter scores nothing and everyone else scores 26. Some tables take 26 off the shooter instead.' },
     pass: { word: 'The pass', means: 'Three cards each player gives away before a hand. The direction changes every hand.' }
   };
   var LEARN = {
@@ -145,8 +145,8 @@
       { title: 'The idea', body: [
         'Hearts is a game for four players, each for themselves. You want to score as few points as possible.',
         'Each heart you take is 1 point. [The queen of spades|queen] is 13. Points come in [tricks|trick], so the art is to avoid winning the wrong ones.',
-        'When someone reaches 100 points, the game ends and the player with the lowest score wins.',
-        { tip: 'Three or five can play too. The changes are on the next page.' }
+        'When a hand ends with someone on 100 points or more, the game is over and the lowest score wins.',
+        { tip: 'Three or five can play too. The changes are on the next pages.' }
       ] },
       { title: 'What you need', body: [
         'One ordinary deck of 52 cards, with no jokers.',
@@ -170,7 +170,8 @@
         'The player with the {2C} [leads|lead] it to start the first [trick]. With five players the {2C} is out, so the {3C} starts.',
         'Going left, everyone plays one card. You must [follow suit|follow] if you can. If you cannot, play any card you like: this is your chance to get rid of a heart or the queen of spades.',
         'The highest card of the suit that was led wins the trick. The winner takes it, face down, and leads the next one.',
-        'You may not lead a heart until [hearts are broken|broken], unless you hold nothing but hearts.'
+        'You may not lead a heart until [hearts are broken|broken], unless you hold nothing but hearts.',
+        { tip: 'Some tables add a rule: no hearts and no queen of spades on the first trick. The standard game allows them, and the app scores the same either way.' }
       ] },
       { title: 'Scoring a hand', body: [
         'When all the cards have been played, everyone counts what is in the tricks they took:',
@@ -230,13 +231,13 @@
       card.appendChild(el('div', { class: 'step' }, [el('span', { class: 'step-now', text: passText(passFor(handNo, n)) }),
         el('span', { class: 'small', text: 'Then play the hand at the table. When all the cards are played, count each player\'s hearts here.' })]));
       card.appendChild(el('div', { class: 'cap filter-cap', text: 'Hearts taken' }));
-      var sum = 0;
+      var sum = state.players.reduce(function (t, p) { return t + (hand.hearts[p] || 0); }, 0);
       state.players.forEach(function (p) {
-        var h = hand.hearts[p] || 0; sum += h;
+        var h = hand.hearts[p] || 0;
         card.appendChild(el('div', { class: 'line' }, [el('span', { text: name(p) }), el('span', { class: 'row stepper' }, [
           el('button', { text: '−', label: 'One fewer heart for ' + name(p), disabled: h === 0, on: function () { hand.hearts[p] = Math.max(0, h - 1); ctx.redraw(); } }),
           el('span', { class: 'num', text: String(h) }),
-          el('button', { text: '+', label: 'One more heart for ' + name(p), disabled: h >= 13, on: function () { hand.hearts[p] = Math.min(13, h + 1); ctx.redraw(); } })
+          el('button', { text: '+', label: 'One more heart for ' + name(p), disabled: h >= 13 || sum >= 13, on: function () { hand.hearts[p] = Math.min(13, h + 1); ctx.redraw(); } })
         ])]));
       });
       card.appendChild(el('p', { class: 'small', text: sum + ' of 13 hearts counted.' }));
@@ -252,7 +253,7 @@
       if (c.ok) {
         var r = handPoints(hand, state.players, state.moon);
         card.appendChild(el('div', { class: 'cap filter-cap', text: 'This hand' }));
-        if (r.shooter) card.appendChild(el('p', { class: 'flash-inline', text: name(r.shooter) + ' shot the moon!' }));
+        if (r.shooter) card.appendChild(el('p', { class: 'flash-inline', role: 'status', text: name(r.shooter) + ' shot the moon!' }));
         var ul = el('ul', { class: 'plain' });
         state.players.forEach(function (p) {
           ul.appendChild(el('li', { class: 'line' }, [el('span', { text: name(p) + (r.points[p].lines.length ? ': ' + r.points[p].lines.map(function (l) { return l.what.toLowerCase(); }).join(', ') : ': nothing') }),
