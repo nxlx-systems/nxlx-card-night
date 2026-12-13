@@ -103,10 +103,12 @@
   function deleteButton(id) {
     var asking = ui.deleting === id;
     return el('div', null, [
-      el('button', { class: 'quiet', text: asking ? 'Yes, delete this game' : 'Delete this game', on: function () {
-        if (asking) { clearMatch(id); ui.deleting = null; ui.replace = false; draw(); } else { ui.deleting = id; draw(); }
-      } }),
-      asking ? el('button', { class: 'quiet', text: 'Keep it', on: function () { ui.deleting = null; draw(); } }) : null,
+      /* "Keep it" takes the place of the first tap, so a double tap cannot delete. */
+      asking ? el('button', { class: 'quiet', text: 'Keep it', on: function () { ui.deleting = null; draw(); } })
+        : el('button', { class: 'quiet', text: 'Delete this game', on: function () { ui.deleting = id; draw(); } }),
+      asking ? el('button', { class: 'quiet', text: 'Yes, delete this game', on: function () {
+        clearMatch(id); ui.deleting = null; ui.replace = false; paint(); title.focus({ preventScroll: true });
+      } }) : null,
       asking ? el('p', { class: 'warn', role: 'alert', text: 'This throws the game away. It cannot be brought back.' }) : null
     ]);
   }
@@ -131,7 +133,11 @@
   function draw() {
     var was = describe(document.activeElement);
     paint();
-    refocus(was);
+    /* A screen can ask for focus on its next step (ui.focusWanted) by marking one element focus-here. */
+    var want = ui.focusWanted ? main.querySelector('.focus-here') : null;
+    ui.focusWanted = false;
+    if (want) { want.focus({ preventScroll: true }); want.scrollIntoView({ block: 'nearest' }); }
+    else refocus(was);
   }
   function paint() {
     main.textContent = '';
@@ -293,10 +299,10 @@
     main.appendChild(drawn);
     if (winnerOf(g, s.current) === null) {
       main.appendChild(el('section', { class: 'card' }, [
-        el('button', { class: 'quiet', text: 'End this game without a winner', on: function () {
-          if (ui.ending) { clearMatch(g.id); go({ name: 'shelf' }); } else { ui.ending = true; draw(); }
-        } }),
-        ui.ending ? el('p', { class: 'warn', role: 'alert', text: 'This throws the game away. Tap again to end it, or carry on playing.' }) : null
+        ui.ending ? el('button', { class: 'quiet', text: 'Carry on playing', on: function () { ui.ending = false; draw(); } })
+          : el('button', { class: 'quiet', text: 'End this game without a winner', on: function () { ui.ending = true; draw(); } }),
+        ui.ending ? el('button', { class: 'quiet', text: 'Yes, end this game', on: function () { clearMatch(g.id); go({ name: 'shelf' }); } }) : null,
+        ui.ending ? el('p', { class: 'warn', role: 'alert', text: 'This throws the game away. It cannot be brought back.' }) : null
       ]));
     }
   }

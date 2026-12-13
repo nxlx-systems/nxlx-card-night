@@ -132,7 +132,8 @@
     for (i = 1; i <= n; i++) order.push({ p: state.players[(state.dealer + i) % n], kind: 'hand' });
     order.push({ p: state.players[state.dealer], kind: 'crib' });
     return order.map(function (o) {
-      o.done = state.entries.some(function (e) { return e.hand === state.hand && e.kind === o.kind && e.p === o.p; });
+      /* A deal has one crib, whoever is marked as dealer now. */
+      o.done = state.entries.some(function (e) { return e.hand === state.hand && e.kind === o.kind && (o.kind === 'crib' || e.p === o.p); });
       return o;
     });
   }
@@ -217,7 +218,7 @@
       show.appendChild(el('div', { class: 'step' }, [el('span', { class: 'step-now', text: 'Now: the show' }), el('span', { class: 'small', text: 'Each hand is counted with the starter card. The app takes you through them in order.' })]));
       order.forEach(function (o) {
         var label = o.kind === 'crib' ? 'The crib (' + name(o.p) + ')' : name(o.p) + "'s hand";
-        var made = state.entries.filter(function (e) { return e.hand === state.hand && e.kind === o.kind && e.p === o.p; }).pop();
+        var made = state.entries.filter(function (e) { return e.hand === state.hand && e.kind === o.kind && (o.kind === 'crib' || e.p === o.p); }).pop();
         show.appendChild(el('div', { class: 'line' }, [
           el('span', { text: label }),
           o.done ? el('span', { class: 'num', text: 'Counted +' + made.pts })
@@ -235,10 +236,15 @@
         counter(show);
       } else {
         ui.count = null;
-        show.appendChild(el('button', { class: 'primary wide', text: 'Next hand: ' + name(state.players[(state.dealer + 1) % state.players.length]) + ' deals', on: function () { change(nextHand(state)); } }));
+        show.appendChild(el('button', { class: 'primary wide focus-here', text: 'Next hand: ' + name(state.players[(state.dealer + 1) % state.players.length]) + ' deals', on: function () { change(nextHand(state)); } }));
       }
       show.appendChild(el('button', { class: 'quiet', text: 'Back to the play', on: function () { ui.count = null; change(setStage(state, 'play')); } }));
-      if (next) show.appendChild(el('button', { class: 'quiet', text: 'Deal the next hand without counting the rest', on: function () { ui.count = null; change(nextHand(state)); } }));
+      if (next && !ui.skipping) show.appendChild(el('button', { class: 'quiet', text: 'Deal the next hand without counting the rest', on: function () { ui.skipping = true; ctx.redraw(); } }));
+      if (next && ui.skipping) {
+        show.appendChild(el('button', { class: 'quiet', text: 'Keep counting', on: function () { ui.skipping = false; ctx.redraw(); } }));
+        show.appendChild(el('button', { class: 'quiet', text: 'Yes, deal the next hand', on: function () { ui.skipping = false; ui.count = null; change(nextHand(state)); } }));
+        show.appendChild(el('p', { class: 'warn', role: 'alert', text: 'The hands not counted yet will score nothing. This cannot be undone.' }));
+      }
       box.appendChild(show);
     }
 
@@ -255,7 +261,7 @@
     log.appendChild(list);
     log.appendChild(el('div', { class: 'row' }, [
       el('button', { text: 'Undo last', disabled: !state.entries.length, on: function () { change(undo(state)); } }),
-      over ? null : el('button', { text: 'Change dealer', on: function () { change(setDealer(state, (state.dealer + 1) % state.players.length)); } })
+      over || state.stage !== 'play' ? null : el('button', { text: 'Change dealer', on: function () { change(setDealer(state, (state.dealer + 1) % state.players.length)); } })
     ]));
     box.appendChild(log);
     return box;
@@ -263,8 +269,8 @@
     /* the hand counter */
     function counter(parent) {
       var c0 = ui.count, isCrib = c0.kind === 'crib', isDealer = c0.p === state.players[state.dealer];
-      parent.appendChild(el('div', { class: 'cap count-cap', text: 'Step ' + c0.step + ' of ' + c0.of + ': ' + (isCrib ? 'the crib, which is ' + name(c0.p) + "'s" : name(c0.p) + "'s hand") }));
-      parent.appendChild(el('div', { class: 'small', text: isCrib ? 'The crib is a second hand for the dealer. Turn it over and count it the same way.'
+      parent.appendChild(el('div', { class: 'cap count-cap focus-here', tabIndex: -1, text: 'Step ' + c0.step + ' of ' + c0.of + ': ' + (isCrib ? 'the crib, which is ' + name(c0.p) + "'s" : name(c0.p) + "'s hand") }));
+      parent.appendChild(el('div', { class: 'small', text: isCrib ? 'The crib is a second hand for the dealer. Turn it over and count it the same way, except that a flush only counts if all five cards match.'
         : isDealer ? 'The dealer counts last.' : c0.step === 1 ? (state.players.length === 2 ? 'The player who did not deal counts first.' : 'The player to the left of the dealer counts first.') : 'Next around the table.' }));
       parent.appendChild(el('div', { class: 'small', text: 'Tap in the four cards, then the starter. Tap a rank, then a suit.' }));
       var slots = el('div', { class: 'slots' });
@@ -299,7 +305,7 @@
         res.lines.forEach(function (l) { ul.appendChild(el('li', { class: 'line' }, [el('span', { text: l.what }), el('span', { class: 'num', text: '+' + l.points })])); });
         parent.appendChild(ul);
         parent.appendChild(el('button', { class: 'primary wide', text: 'Add ' + res.total + ' to ' + name(c0.p), on: function () {
-          var kind = c0.kind; ui.count = null;
+          var kind = c0.kind; ui.count = null; ui.focusWanted = true;
           ui.starter = { hand: state.hand, r: ui.cards[4].r, s: ui.cards[4].s };   // the starter is the same for every hand this deal
           change(addEntry(state, { p: c0.p, pts: res.total, why: kind === 'crib' ? 'Crib counted' : 'Hand counted', kind: kind, lines: res.lines }));
         } }));
@@ -315,7 +321,7 @@
         if (impossibleHandScore(n)) { ui.manualWarn = 'A hand counts a whole number from 0 to 29.'; ui.manualFixed = true; ui.manual = input.value; ctx.redraw(); return; }
         var problem = oddHandScore(n);
         if (problem && !force) { ui.manualWarn = problem; ui.manualFixed = false; ui.manual = input.value; ctx.redraw(); return; }
-        var kind = c0.kind; ui.count = null; ui.manualWarn = null; ui.manual = '';
+        var kind = c0.kind; ui.count = null; ui.manualWarn = null; ui.manual = ''; ui.focusWanted = true;
         change(addEntry(state, { p: c0.p, pts: n, why: (kind === 'crib' ? 'Crib' : 'Hand') + ' counted by hand', kind: kind }));
       }
       manual.appendChild(el('div', { class: 'row' }, [input, el('button', { text: 'Add', on: function () { saveManual(false); } }),
