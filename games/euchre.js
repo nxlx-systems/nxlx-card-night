@@ -35,12 +35,12 @@
     var T = teams(players), mk = T[0].indexOf(hand.maker) >= 0 ? 0 : 1, t = hand.tricks, side = [0, 0], what;
     if (t >= 5) { side[mk] = hand.alone ? 4 : 2; what = hand.alone ? 'Alone and took all 5' : 'Took all 5, a march'; }
     else if (t >= 3) { side[mk] = 1; what = (hand.alone ? 'Alone, took ' : 'Took ') + t; }
-    else { side[1 - mk] = 2; what = 'Euchred: the makers took only ' + t; }
+    else { side[1 - mk] = 2; what = 'Euchred, the makers took only ' + t; }
     return { side: side, makers: mk, what: what };
   }
   function check(hand, players) {
     if (players.indexOf(hand.maker) < 0) return { ok: false, why: 'Who chose trump?' };
-    if (!(hand.tricks >= 0 && hand.tricks <= 5)) return { ok: false, why: 'How many tricks did the makers take?' };
+    if (typeof hand.tricks !== 'number' || !(hand.tricks >= 0 && hand.tricks <= 5)) return { ok: false, why: 'How many tricks did the makers take?' };
     return { ok: true };
   }
 
@@ -68,12 +68,17 @@
   }
   function addHand(state, hand) {
     if (score(state).winner !== null || !check(hand, state.players).ok) return state;
-    return copy(state, { hands: state.hands.concat([{ maker: hand.maker, alone: !!hand.alone, tricks: Math.floor(hand.tricks), dealer: state.dealer }]), dealer: (state.dealer + 1) % 4 });
+    return copy(state, { hands: state.hands.concat([{ maker: hand.maker, alone: !!hand.alone, tricks: Math.floor(hand.tricks), dealer: state.dealer }]), dealer: (state.dealer + 1) % 4,
+      actions: (state.actions || []).concat([{ hand: true }]) });
   }
-  function passDeal(state) { return copy(state, { dealer: (state.dealer + 1) % 4 }); }   // everyone passed twice
+  /* Everyone passed twice. Each step is recorded, so undo takes back the last thing done: a pass or a hand. */
+  function passDeal(state) { return copy(state, { dealer: (state.dealer + 1) % 4, actions: (state.actions || []).concat([{ pass: true, dealer: state.dealer }]) }); }
   function undo(state) {
+    var acts = state.actions || [], last = acts[acts.length - 1];
+    if (last && last.pass) return copy(state, { dealer: last.dealer, actions: acts.slice(0, -1) });
     if (!state.hands.length) return state;
-    return copy(state, { hands: state.hands.slice(0, -1), dealer: state.hands[state.hands.length - 1].dealer });
+    var rest = acts.slice(0, -1);
+    return copy(state, { hands: state.hands.slice(0, -1), dealer: state.hands[state.hands.length - 1].dealer, actions: rest });
   }
   function progress(state) { return 'Hand ' + (state.hands.length + 1) + ', to ' + state.target; }
   function details(detail, nameOf) {
@@ -92,7 +97,7 @@
       text: 'Ana and Cy play Ben and Dee. Dee deals five cards each and turns up {9H}. Ana, on the dealer\'s left, holds {JH} and two more hearts, so she [orders it up|order]. Hearts are trump, and Ana and Cy are the [makers]. Dee picks up the {9H} and throws away one card face down.' });
     var cards = ['AS', 'JD', '9S', 'KS'], w = P[trickWinner(cards, 'H')];
     steps.push({ title: 'A trick taken by the left bower', label: 'Ana, Ben, Cy, Dee play:', cards: cards, scored: false, totals: z, winner: w,
-      text: 'Ana leads {AS}. Ben has no spades, so he plays {JD}. With hearts as trump, that jack is the [left bower|left]: a trump, and the second highest card in the game. Cy and Dee follow with spades. ' + w + ' takes the trick.' });
+      text: 'Ana leads {AS}. Ben has no spades, so he plays {JD}. With hearts as trump, that jack is the [left bower|left]: a trump, and the second highest card of the hand. Cy and Dee follow with spades. ' + w + ' takes the trick.' });
     var hands = [{ maker: 'Ana', alone: false, tricks: 4 }, { maker: 'Ben', alone: false, tricks: 5 }, { maker: 'Dee', alone: false, tricks: 2 }, { maker: 'Ana', alone: true, tricks: 5 }];
     var state = { players: P, target: 10, hands: [] }, said = [
       'Ana and Cy take 4 of the 5 tricks. They chose trump and took at least 3: 1 point.',
@@ -115,12 +120,12 @@
     trump: { word: 'Trump', means: 'The suit chosen for this hand. Any trump beats every card of the other suits.' },
     right: { word: 'Right bower', means: 'The jack of the trump suit: the highest card of the hand.' },
     left: { word: 'Left bower', means: 'The other jack of the same colour as trump. It becomes a trump, the second highest card, and counts as a trump for following suit.' },
-    order: { word: 'Order it up', means: 'Choosing the turned-up card\'s suit as trump. The dealer then picks up that card.' },
+    order: { word: 'Order it up', means: 'Choosing the turned-up card\'s suit as trump. The dealer then picks up that card. The dealer can choose it too, by picking it up.' },
     makers: { word: 'Makers', means: 'The side whose player chose trump. They need at least 3 of the 5 tricks.' },
     march: { word: 'March', means: 'The makers taking all 5 tricks: 2 points.' },
     euchre: { word: 'Euchred', means: 'The makers taking fewer than 3 tricks. The other side scores 2.' },
     alone: { word: 'Going alone', means: 'The player who chose trump plays without their partner. All 5 tricks alone scores 4.' },
-    trick: { word: 'Trick', means: 'One card from each player. The highest trump wins it, or if there is none, the highest card of the suit led.' }
+    trick: { word: 'Trick', means: 'One card from each player in the hand (three when someone goes alone). The highest trump wins it, or if there is none, the highest card of the suit led.' }
   };
   var LEARN = {
     glossary: GLOSSARY,
@@ -135,19 +140,21 @@
         'Once trump is chosen, the trump suit ranks like this:',
         { points: [['[Right bower|right]: the jack of trump', 'highest'], ['[Left bower|left]: the other jack of the same colour', 'second'], ['Then ace, king, queen, 10, 9 of trump', '']] },
         'If hearts are trump, {JH} is the right bower and {JD} the left bower. The {JD} is then a heart for the whole hand.',
-        'The other suits run ace, king, queen, jack, 10, 9.'
+        'The other suits run ace, king, queen, jack, 10, 9. The suit of the same colour as trump has lost its jack, so it runs ace, king, queen, 10, 9.'
       ] },
       { title: 'The deal and choosing trump', body: [
         'The dealer gives five cards to each player, in groups of two and three. The next card is turned face up; the rest are not used.',
         'Starting on the dealer\'s left, each player may [order it up|order], making that suit trump, or pass. If someone orders it up, the dealer takes the turned card into their hand and throws one card away face down.',
         'If all four pass, the card is turned down, and in the same order each player may name any other suit as trump, or pass.',
         'If all four pass again, the cards are thrown in and the next player deals.',
+        { tip: 'If the dealer\'s partner orders it up, most American tables play it as usual, with the dealer as partner. In Canada and some other places, the dealer\'s partner must then go alone.' },
         { tip: 'Some tables say the dealer must choose on the second round, so a hand is never thrown in. This is called stick the dealer.' }
       ] },
       { title: 'Your turn', body: [
-        'The player on the dealer\'s left leads the first trick. You must follow suit if you can; remember the left bower belongs to the trump suit. If you cannot, play any card.',
+        'The player on the dealer\'s left leads the first trick.',
+        'You must follow suit if you can. The left bower counts only as a trump: if trump is led and it is your only trump, you must play it; if its own suit is led (diamonds, when hearts are trump), it does not count as a diamond. If you cannot follow, play any card.',
         'The highest trump wins the trick. If no trump was played, the highest card of the suit led wins. The winner leads next.',
-        'The player who chose trump may say they are [going alone|alone]. Their partner puts their cards face down and sits out the hand, and the player on the lone player\'s left leads.'
+        'When they choose trump, before the first card is led, the player who chose trump may say they are [going alone|alone]. Their partner puts their cards face down and sits out the hand. The player on the lone player\'s left leads the first trick.'
       ] },
       { title: 'Scoring a hand', body: [
         'The side that chose trump are the [makers]:',
@@ -170,7 +177,7 @@
     var el = ctx.el, state = ctx.state, ui = ctx.ui, result = score(state), over = result.winner !== null, box = el('div');
     function name(p) { return ctx.player(p).name; }
     function pairName(pair) { return pair.map(name).join(' and '); }
-    if (!ui.hand || ui.handFor !== state.hands.length) { ui.hand = { tricks: 3 }; ui.handFor = state.hands.length; }
+    if (!ui.hand || ui.handFor !== state.hands.length + ':' + (state.actions || []).length) { ui.hand = {}; ui.handFor = state.hands.length + ':' + (state.actions || []).length; }
     var hand = ui.hand;
     if (over) {
       var lose = result.teams.filter(function (pair) { return pair.indexOf(result.winner) < 0; })[0];
@@ -207,9 +214,9 @@
       card.appendChild(el('div', { class: 'cap filter-cap', text: 'Tricks their side took' }));
       card.appendChild(el('div', { class: 'line' }, [el('span', { text: hand.maker ? (hand.alone ? name(hand.maker) + ' alone' : pairName(result.teams.filter(function (pair) { return pair.indexOf(hand.maker) >= 0; })[0])) : 'The makers' }),
         el('span', { class: 'row stepper' }, [
-          el('button', { text: '−', label: 'One fewer trick', disabled: hand.tricks === 0, on: function () { hand.tricks--; ctx.redraw(); } }),
-          el('span', { class: 'num', text: String(hand.tricks) }),
-          el('button', { text: '+', label: 'One more trick', disabled: hand.tricks === 5, on: function () { hand.tricks++; ctx.redraw(); } })])]));
+          el('button', { text: '\u2212', label: 'One fewer trick, now ' + (hand.tricks === undefined ? 'not set' : hand.tricks), disabled: hand.tricks === 0, on: function () { hand.tricks = hand.tricks === undefined ? 0 : hand.tricks - 1; ctx.redraw(); } }),
+          el('span', { class: 'num', 'aria-live': 'polite', text: hand.tricks === undefined ? '?' : String(hand.tricks) }),
+          el('button', { text: '+', label: 'One more trick, now ' + (hand.tricks === undefined ? 'not set' : hand.tricks), disabled: hand.tricks === 5, on: function () { hand.tricks = hand.tricks === undefined ? 1 : hand.tricks + 1; ctx.redraw(); } })])]));
       var c = check(hand, state.players);
       if (c.ok) {
         var r = handPoints(hand, state.players);
@@ -225,11 +232,11 @@
     var list = el('ul', { class: 'plain' });
     state.hands.slice().reverse().forEach(function (h, i) {
       var r = handPoints(h, state.players);
-      list.appendChild(el('li', { class: 'line' }, [el('span', { text: 'Hand ' + (state.hands.length - i) + ': ' + name(h.maker) + (h.alone ? ' alone' : '') }),
+      list.appendChild(el('li', { class: 'line' }, [el('span', { text: 'Hand ' + (state.hands.length - i) + ': ' + name(h.maker) + (h.alone ? ' alone' : '') + '. ' + r.what }),
         el('span', { class: 'small', text: [0, 1].filter(function (t) { return r.side[t]; }).map(function (t) { return pairName(result.teams[t]) + ' +' + r.side[t]; }).join('') })]));
     });
     log.appendChild(list);
-    log.appendChild(el('div', { class: 'row' }, [el('button', { text: 'Undo last hand', disabled: !state.hands.length, on: function () { ui.hand = null; ctx.save(undo(state)); } })]));
+    log.appendChild(el('div', { class: 'row' }, [el('button', { text: (state.actions || []).length && state.actions[state.actions.length - 1].pass ? 'Undo the pass' : 'Undo last hand', disabled: !state.hands.length && !(state.actions || []).length, on: function () { ui.hand = null; ctx.save(undo(state)); } })]));
     box.appendChild(log);
     return box;
   }
@@ -252,7 +259,7 @@
     score: score,
     progress: progress,
     details: details,
-    goodState: function (m) { return Array.isArray(m.hands) && typeof m.target === 'number' && m.players.length === 4; },
+    goodState: function (m) { return Array.isArray(m.hands) && typeof m.target === 'number' && typeof m.dealer === 'number' && m.players.length === 4; },
     screen: screen
   };
 

@@ -54,6 +54,19 @@ test('a hand needs a maker and 0 to 5 tricks; passing moves the deal; undo bring
   assert.equal(g.dealer, 1);
   g = L.undo(g);
   assert.equal(g.dealer, 0);
+  assert.equal(L.check({ maker: 'a' }, P).ok, false, 'tricks start unset');
+});
+
+test('undo takes back a mistaken pass first, and never a real hand in its place', () => {
+  let g = L.newGame(P);
+  g = L.addHand(g, { maker: 'a', tricks: 3 });     // dealer 0 -> 1
+  g = L.passDeal(g);                               // dealer 2
+  g = L.undo(g);
+  assert.equal(g.hands.length, 1);
+  assert.equal(g.dealer, 1);
+  g = L.undo(g);
+  assert.equal(g.hands.length, 0);
+  assert.equal(g.dealer, 0);
 });
 
 test('the worked example agrees with the rules', () => {
