@@ -494,6 +494,18 @@
     newGame: newGame,
     score: score,
     progress: progress,
+    goodState: function (m) { return Array.isArray(m.entries) && typeof m.hand === 'number'; },
+    /* Lines for the history page's details. */
+    details: function (detail, nameOf) {
+      if (!detail || !Array.isArray(detail.entries)) return [];
+      var hands = detail.entries.reduce(function (m, e) { return Math.max(m, e.hand || 1); }, 1);
+      return [hands + (hands === 1 ? ' hand' : ' hands') + ', ' + detail.entries.length + ' scores.'].concat(detail.players.map(function (p) {
+        var mine = detail.entries.filter(function (e) { return e.p === p; });
+        var play = mine.filter(function (e) { return e.kind === 'play'; }).reduce(function (s, e) { return s + e.pts; }, 0);
+        var all = mine.reduce(function (s, e) { return s + e.pts; }, 0);
+        return nameOf(p) + ': ' + play + ' in the play, ' + (all - play) + ' from hands';
+      }));
+    },
     screen: screen
   };
 
