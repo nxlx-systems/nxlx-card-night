@@ -47,7 +47,19 @@
   function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
   /* ---------- players: one shared list ---------- */
-  function players() { return read('players', { v: 1, list: [] }); }
+  /* Readers that never hand back a broken shape, whatever is saved. */
+  function players() {
+    var d = read('players', { v: 1, list: [] });
+    if (!Array.isArray(d.list)) d = { v: 1, list: [] };
+    d.list = d.list.filter(function (p) { return p && typeof p.id === 'string' && typeof p.name === 'string'; });
+    return d;
+  }
+  function historyData() {
+    var h = read('history', { v: 1, list: [] });
+    if (!Array.isArray(h.list)) h = { v: 1, list: [] };
+    h.list = h.list.filter(function (r) { return r && typeof r === 'object'; });
+    return h;
+  }
   function player(id) {
     var found = players().list.filter(function (p) { return p.id === id; })[0];
     return found || { id: id, name: 'Someone', color: '#888888' };
@@ -101,13 +113,13 @@
   /* A finished game has one history record. It is replaced if the result changes (an undo, then a
      different winner) and removed if the game is reopened. */
   function putHistory(record) {
-    var h = read('history', { v: 1, list: [] }), at = -1;
+    var h = historyData(), at = -1;
     h.list.forEach(function (r, i) { if (r.id === record.id) at = i; });
     if (at >= 0) h.list[at] = record; else h.list.push(record);
     write('history', h);
   }
   function dropHistory(id) {
-    var h = read('history', { v: 1, list: [] });
+    var h = historyData();
     h.list = h.list.filter(function (r) { return r.id !== id; });
     write('history', h);
   }
@@ -335,7 +347,7 @@
 
   /* ---------- history ---------- */
   function historyPage() {
-    var all = read('history', { v: 1, list: [] }).list.filter(function (r) { return r && typeof r.game === 'string' && r.game && Array.isArray(r.players) && r.totals; }).slice().reverse();
+    var all = historyData().list.filter(function (r) { return r && typeof r.game === 'string' && r.game && Array.isArray(r.players) && r.totals; }).slice().reverse();
     var f = ui.filter || (ui.filter = { game: null, player: null });
     var gameList = [], peopleList = [];
     all.forEach(function (r) {
@@ -445,7 +457,14 @@
     Object.keys(data).forEach(function (k) { if (/^game\./.test(k) && data[k] && Array.isArray(data[k].matches)) open += data[k].matches.length; });
     return people + (people === 1 ? ' player, ' : ' players, ') + done + (done === 1 ? ' finished game' : ' finished games') + ' and ' + open + (open === 1 ? ' game in progress' : ' games in progress');
   }
-  function backupText() { return JSON.stringify({ kind: 'card-night-backup', format: 1, app: APP_VERSION, made: new Date().toISOString(), data: allData() }, null, 1); }
+  function goodShape(k, v) {
+    var isObj = function (x) { return !!x && typeof x === 'object' && !Array.isArray(x); };
+    if (k === 'welcomed') return typeof v === 'boolean';
+    if (k === 'players') return isObj(v) && Array.isArray(v.list) && v.list.every(function (p) { return isObj(p) && typeof p.id === 'string' && typeof p.name === 'string'; });
+    if (k === 'history') return isObj(v) && Array.isArray(v.list) && v.list.every(function (r) { return isObj(r) && Array.isArray(r.players); });
+    return isObj(v) && Array.isArray(v.matches) && v.matches.every(function (m) { return isObj(m) && Array.isArray(m.players) && Array.isArray(m.entries); });
+  }
+  function backupText(data) { return JSON.stringify({ kind: 'card-night-backup', format: 1, app: APP_VERSION, made: new Date().toISOString(), data: data || allData() }, null, 1); }
   function parseBackup(text) {
     text = String(text || '').replace(/^﻿/, '').trim();
     var a = text.indexOf('{'), b = text.lastIndexOf('}'), b2;   // allow extra words around a pasted backup
@@ -453,13 +472,19 @@
     if (!b2 || b2.kind !== 'card-night-backup' || !b2.data || typeof b2.data !== 'object') return { problem: 'This is not a Card Night backup.' };
     if (!(b2.format >= 1)) return { problem: 'This backup could not be read.' };
     if (b2.format > 1) return { problem: 'This backup was made by a newer version of Card Night. Update the app, then try again.' };
-    var data = {};
-    Object.keys(b2.data).forEach(function (k) { if (KEY_OK.test(k)) data[k] = b2.data[k]; });
+    var data = {}, bad = false;
+    Object.keys(b2.data).forEach(function (k) {
+      if (!KEY_OK.test(k)) return;
+      if (/^game\./.test(k) && gameIds.indexOf(k.slice(5)) < 0) return;      // a game this app does not have
+      if (goodShape(k, b2.data[k])) data[k] = b2.data[k]; else bad = true;
+    });
+    if (bad) return { problem: 'This backup is damaged, so it was not used. Nothing was changed.' };
     return { data: data, made: b2.made };
   }
-  function backupFile() {
+  function backupFile(data) {
+    if (data && data.type === 'click') data = null;   // called from a button
     var name = 'card-night-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-    var file = new File([backupText()], name, { type: 'application/json' });
+    var file = new File([backupText(data)], name, { type: 'application/json' });
     /* Share the file alone: a title or text is saved as a second file on some phones. */
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -469,11 +494,13 @@
     } catch (err) {}
     download();
     function download() {
-      var link = el('a', { href: URL.createObjectURL(file), download: name });
+      var url = URL.createObjectURL(file), link = el('a', { href: url, download: name });
       document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     }
   }
   function checkUpdate(byHand) {
+    if (updateState === 'downloading') return;
     if (!byHand && navigator.onLine === false) return;
     if (byHand) { updateState = 'checking'; draw(); }
     fetch('version.json?fresh=' + Date.now(), { cache: 'no-store' })
@@ -487,11 +514,13 @@
   }
   /* Download every file first. Only when all arrived and really are the new version: safety copy, then switch, then reload. */
   function applyUpdate(v) {
-    write('welcomed', read('welcomed', true));
-    if (saveFailed) { flash = 'Update stopped: this device is not saving right now. Back up first, from More.'; draw(); return; }
-    updateState = 'downloading'; draw();
+    /* The offered list must be the app's own files, inside the app. */
     var t = Date.now(), files = [];
-    v.files.concat(['index.html']).forEach(function (f) { if (files.indexOf(f) < 0) files.push(f); });
+    v.files.concat(['index.html']).forEach(function (f) { if (typeof f === 'string' && files.indexOf(f) < 0) files.push(f); });
+    if (files.indexOf('app.js') < 0 || files.some(function (f) { return /^([a-z]+:|\/|\.\.)/i.test(f) || f.indexOf('..') >= 0; })) {
+      updateState = 'failed'; flash = 'That update does not look right, so it was not used. Nothing was changed.'; draw(); return;
+    }
+    updateState = 'downloading'; draw();
     files.push('version.json');
     Promise.all(files.map(function (f) {
       return fetch(f + '?fresh=' + t, { cache: 'no-store' }).then(function (res) {
@@ -505,14 +534,26 @@
         });
       });
     })).then(function (got) {
-      if (!takeSafety('update')) throw new Error('no safety copy');
+      if (!takeSafety('update')) { var full = new Error('full'); full.full = true; throw full; }
       if (!window.caches) return null;
+      /* Keep the old copy of every file, so a failed switch can be put back as it was. */
       return caches.open(CACHE_NAME).then(function (cache) {
-        var rest = got.filter(function (x) { return x[0] !== 'version.json'; }), info = got.filter(function (x) { return x[0] === 'version.json'; })[0];
-        return Promise.all(rest.map(function (x) { return cache.put(x[0], x[1]); })).then(function () { return cache.put(info[0], info[1]); });
+        return Promise.all(got.map(function (x) { return cache.match(x[0]); })).then(function (olds) {
+          var order = got.filter(function (x) { return x[0] !== 'version.json'; }).concat(got.filter(function (x) { return x[0] === 'version.json'; }));
+          return order.reduce(function (p, x) { return p.then(function () { return cache.put(x[0], x[1]); }); }, Promise.resolve()).catch(function () {
+            return Promise.all(got.map(function (x, i) { return olds[i] ? cache.put(x[0], olds[i]) : cache.delete(x[0]); })).then(function () {
+              var e = new Error('switch failed'); e.putBack = true; throw e;
+            }, function () { var e = new Error('mixed'); e.mixed = true; throw e; });
+          });
+        });
       });
-    }).then(function () { location.reload(); }, function () {
-      updateState = 'failed'; flash = 'The update did not finish downloading, so nothing was changed. Try again with a better connection.'; draw();
+    }).then(function () { location.reload(); }, function (err) {
+      updateState = 'failed';
+      flash = err && err.full ? 'Update stopped: this device is out of storage space for the safety copy. Nothing was changed. Save a backup file from More, then remove the old safety copy there.'
+        : err && err.mixed ? 'PROBLEM: the update stopped halfway and could not be undone. Your games and scores are safe. Connect to the internet and tap Update now again to finish it.'
+        : 'The update did not finish, so nothing was changed. Try again with a better connection.';
+      if (err && err.mixed) offered = v;
+      draw();
     });
   }
 
@@ -539,8 +580,13 @@
       restore.appendChild(el('div', { class: 'row' }, [
         el('button', { text: 'Keep what is here', on: function () { ui.pending = null; draw(); } }),
         el('button', { class: 'primary', text: 'Yes, replace everything', on: function () {
-          var data = ui.pending.data; ui.pending = null;
-          if (!takeSafety('restore') || !replaceAll(data)) { flash = 'The backup could not be saved on this device. Nothing you had was removed.'; var s = safetyCopy(); if (s) replaceAll(s.data); draw(); return; }
+          var data = ui.pending.data, snap = allData(); ui.pending = null;
+          if (!takeSafety('restore')) { flash = 'This device is out of storage space, so a safety copy could not be kept. Nothing was changed. Save a backup file, then remove the old safety copy below.'; draw(); return; }
+          if (!replaceAll(data)) {
+            flash = replaceAll(snap) ? 'The backup did not fit on this device. Everything you had is back as it was.'
+              : 'PROBLEM: the backup did not fit, and putting back what was here also failed. What you had is kept in the safety copy below.';
+            draw(); return;
+          }
           flash = 'Backup restored: ' + summary(allData()) + '.'; ui = {}; draw();
         } })
       ]));
@@ -549,6 +595,7 @@
       picker.addEventListener('change', function () {
         var f = picker.files && picker.files[0];
         if (!f) return;
+        if (f.size > 5000000) { ui.restoreProblem = 'That file is far too big to be a Card Night backup.'; draw(); return; }
         f.text().then(function (txt) { var r = parseBackup(txt); if (r.problem) { ui.restoreProblem = r.problem; } else { ui.pending = r; ui.restoreProblem = null; } draw(); },
           function () { ui.restoreProblem = 'That file could not be read.'; draw(); });
       });
@@ -556,7 +603,8 @@
       restore.appendChild(el('div', { class: 'row pair' }, [el('button', { text: 'Pick a backup file', on: function () { picker.click(); } }),
         el('button', { text: 'Paste a backup', on: function () { ui.paste = !ui.paste; draw(); } })]));
       if (ui.paste) {
-        var area = el('textarea', { class: 'backup-text', label: 'Paste the backup text here', placeholder: 'Paste the backup text here' });
+        var area = el('textarea', { class: 'backup-text', label: 'Paste the backup text here', placeholder: 'Paste the backup text here', value: ui.pasteText || '' });
+        area.addEventListener('input', function () { ui.pasteText = area.value; });
         restore.appendChild(area);
         restore.appendChild(el('button', { class: 'wide', text: 'Read the pasted backup', on: function () {
           var r = parseBackup(area.value); if (r.problem) ui.restoreProblem = r.problem; else { ui.pending = r; ui.restoreProblem = null; ui.paste = false; } draw();
@@ -564,6 +612,7 @@
       }
       if (ui.restoreProblem) restore.appendChild(el('p', { class: 'warn', role: 'alert', text: ui.restoreProblem }));
     }
+    if (ui.rescue) restore.appendChild(el('button', { class: 'primary wide', text: 'Save what you had as a file', on: function () { backupFile(ui.rescue); } }));
     if (safe) {
       var asking = ui.undoSafety;
       restore.appendChild(el('div', { class: 'cap filter-cap', text: 'Safety copy' }));
@@ -573,9 +622,20 @@
         el('button', { class: 'primary', text: 'Yes, put the safety copy back', on: function () {
           /* A swap: what is here now becomes the safety copy, so this can be undone too. */
           var now = { at: new Date().toISOString(), why: 'restore', from: APP_VERSION, data: allData() };
-          if (!replaceAll(safe.data) || !write(SAFETY, now)) { flash = 'The safety copy could not be put back on this device.'; draw(); return; }
+          if (!replaceAll(safe.data) || !write(SAFETY, now)) {
+            /* Undo: what was here goes back. If even that fails, offer it as a file at once. */
+            if (replaceAll(now.data)) { write(SAFETY, safe); flash = 'There is not enough storage space to swap safely. Nothing was changed.'; }
+            else { ui.rescue = now.data; flash = 'PROBLEM: the swap did not fit on this device. Save what you had as a file now, with the button below.'; }
+            ui.undoSafety = false; draw(); return;
+          }
           flash = 'Safety copy put back: ' + summary(allData()) + '.'; ui = {}; draw();
-        } })]) : el('button', { text: 'Put the safety copy back', on: function () { ui.undoSafety = true; draw(); } }));
+        } })]) : el('div', { class: 'row' }, ui.dropSafety ? [
+          el('button', { text: 'Keep the safety copy', on: function () { ui.dropSafety = false; draw(); } }),
+          el('button', { text: 'Yes, remove it', on: function () { try { localStorage.removeItem(PREFIX + SAFETY); } catch (err) {} ui.dropSafety = false; flash = 'Safety copy removed.'; draw(); } })
+        ] : [
+          el('button', { text: 'Put the safety copy back', on: function () { ui.undoSafety = true; draw(); } }),
+          el('button', { class: 'quiet', text: 'Remove the safety copy', on: function () { ui.dropSafety = true; draw(); } })
+        ]));
     }
     main.appendChild(restore);
 
@@ -669,7 +729,7 @@
   function welcomeCard() {
     var open = 0;
     gameIds.forEach(function (id) { open += openMatches(id).length; });
-    var past = read('history', { v: 1, list: [] }).list;
+    var past = historyData().list;
     var last = past.length ? past[past.length - 1] : null;
     if (!open && !last && !players().list.length) {
       var first = games[gameIds[0]];
@@ -835,6 +895,8 @@
       },
       playAgain: function () {
         var old = s.matches[at], n = old.players.length;
+        var stored = slot(g.id).matches.filter(function (m) { return m.id === old.id; })[0];
+        if (!stored || (stored.rev || 0) !== (old.rev || 0)) { conflictNote = true; ui = {}; draw(); return; }
         var state = g.newGame(old.players, { dealer: ((old.dealer || 0) + 1) % n });
         state.started = new Date().toISOString();
         state.id = newId();
@@ -884,8 +946,8 @@
     document.getElementById('version').textContent = 'Version ' + APP_VERSION;
     draw();
     /* Another tab or the installed app saved: show its newer data here. */
-    window.addEventListener('storage', function (e) { if (!e.key || e.key.indexOf(PREFIX) === 0) draw(); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) { draw(); checkUpdate(false); } });
+    window.addEventListener('storage', function (e) { if ((!e.key || e.key.indexOf(PREFIX) === 0) && view.name !== 'more') draw(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (view.name !== 'more') draw(); checkUpdate(false); } });
     if (location.protocol === 'https:') checkUpdate(false);
     fetch('version.json').then(function (r) { return r.json(); }).then(function (v) {
       gameIds = Array.isArray(v.games) ? v.games : [];
