@@ -41,7 +41,9 @@ for (const f of new Set(scripts)) {
   const src = read(f);
   check(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/.test(src), `${f} must build the page with textContent only`);
   if (f !== 'app.js') check(!/localStorage|sessionStorage|indexedDB/.test(src), `${f} must not touch storage; saving goes through the shell`);
-  if (f !== 'sw.js') check(!/\bcaches\b/.test(src), `${f} must not touch caches`);
+  if (f !== 'sw.js' && f !== 'app.js') check(!/\bcaches\b/.test(src), `${f} must not touch caches`);
+  check(!/caches\.(delete|keys)/.test(src), `${f} must never remove or list caches (other NXLX apps share this address)`);
+  if (f === 'app.js') check(!/caches\.open\((?!CACHE_NAME\))/.test(src) && src.includes("CACHE_NAME = 'nxcn-app'"), 'app.js may only open its own cache, nxcn-app');
 }
 check(new Set(info.files).size === info.files.length, 'version.json files has a duplicate');
 for (const f of info.files || []) check(!/^([a-z]+:|\/|\.\.)/i.test(f), `file paths must be relative and inside the app: ${f}`);

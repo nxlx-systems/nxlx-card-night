@@ -47,7 +47,19 @@
   function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
   /* ---------- players: one shared list ---------- */
-  function players() { return read('players', { v: 1, list: [] }); }
+  /* Readers that never hand back a broken shape, whatever is saved. */
+  function players() {
+    var d = read('players', { v: 1, list: [] });
+    if (!Array.isArray(d.list)) d = { v: 1, list: [] };
+    d.list = d.list.filter(function (p) { return p && typeof p.id === 'string' && typeof p.name === 'string'; });
+    return d;
+  }
+  function historyData() {
+    var h = read('history', { v: 1, list: [] });
+    if (!Array.isArray(h.list)) h = { v: 1, list: [] };
+    h.list = h.list.filter(function (r) { return r && typeof r === 'object'; });
+    return h;
+  }
   function player(id) {
     var found = players().list.filter(function (p) { return p.id === id; })[0];
     return found || { id: id, name: 'Someone', color: '#888888' };
@@ -101,13 +113,13 @@
   /* A finished game has one history record. It is replaced if the result changes (an undo, then a
      different winner) and removed if the game is reopened. */
   function putHistory(record) {
-    var h = read('history', { v: 1, list: [] }), at = -1;
+    var h = historyData(), at = -1;
     h.list.forEach(function (r, i) { if (r.id === record.id) at = i; });
     if (at >= 0) h.list[at] = record; else h.list.push(record);
     write('history', h);
   }
   function dropHistory(id) {
-    var h = read('history', { v: 1, list: [] });
+    var h = historyData();
     h.list = h.list.filter(function (r) { return r.id !== id; });
     write('history', h);
   }
@@ -335,7 +347,7 @@
 
   /* ---------- history ---------- */
   function historyPage() {
-    var all = read('history', { v: 1, list: [] }).list.filter(function (r) { return r && typeof r.game === 'string' && r.game && Array.isArray(r.players) && r.totals; }).slice().reverse();
+    var all = historyData().list.filter(function (r) { return r && typeof r.game === 'string' && r.game && Array.isArray(r.players) && r.totals; }).slice().reverse();
     var f = ui.filter || (ui.filter = { game: null, player: null });
     var gameList = [], peopleList = [];
     all.forEach(function (r) {
@@ -409,11 +421,259 @@
     });
   }
 
+
+  /* ---------- backup, restore, the safety copy and updates ---------- */
+  var CACHE_NAME = 'nxcn-app';
+  var SAFETY = 'safety';                         // the copy taken before an update or a restore
+  var KEY_OK = /^(players|history|welcomed|game\.[a-z0-9-]+)$/;
+  var LINKS = { sibling: 'https://nxlx.gumroad.com/l/phase-ten-scorekeeper', shop: 'https://nxlx.gumroad.com' };
+  var conflictNote = false, offered = null, updateState = null, flash = null;
+  function allData() {
+    var data = {}, i, k;
+    try {
+      for (i = 0; i < localStorage.length; i++) {
+        k = localStorage.key(i);
+        if (k && k.indexOf(PREFIX) === 0 && KEY_OK.test(k.slice(PREFIX.length))) {
+          try { data[k.slice(PREFIX.length)] = JSON.parse(localStorage.getItem(k)); } catch (err) {}
+        }
+      }
+    } catch (err) {}
+    return data;
+  }
+  /* Replace every Card Night key with `data`. Keys of other apps, and the safety copy, are never touched. */
+  function replaceAll(data) {
+    var old = Object.keys(allData());
+    try {
+      old.forEach(function (k) { localStorage.removeItem(PREFIX + k); });
+      Object.keys(data).forEach(function (k) { if (KEY_OK.test(k)) localStorage.setItem(PREFIX + k, JSON.stringify(data[k])); });
+      saveFailed = false; return true;
+    } catch (err) { saveFailed = true; return false; }
+  }
+  function takeSafety(why) { return write(SAFETY, { at: new Date().toISOString(), why: why, from: APP_VERSION, data: allData() }); }
+  function safetyCopy() { var s = read(SAFETY, null); return s && s.data && typeof s.data === 'object' ? s : null; }
+  function summary(data) {
+    var people = (data.players && Array.isArray(data.players.list) ? data.players.list : []).filter(function (p) { return !p.hidden; }).length;
+    var done = data.history && Array.isArray(data.history.list) ? data.history.list.length : 0, open = 0;
+    Object.keys(data).forEach(function (k) { if (/^game\./.test(k) && data[k] && Array.isArray(data[k].matches)) open += data[k].matches.length; });
+    return people + (people === 1 ? ' player, ' : ' players, ') + done + (done === 1 ? ' finished game' : ' finished games') + ' and ' + open + (open === 1 ? ' game in progress' : ' games in progress');
+  }
+  function goodShape(k, v) {
+    var isObj = function (x) { return !!x && typeof x === 'object' && !Array.isArray(x); };
+    if (k === 'welcomed') return typeof v === 'boolean';
+    if (k === 'players') return isObj(v) && Array.isArray(v.list) && v.list.every(function (p) { return isObj(p) && typeof p.id === 'string' && typeof p.name === 'string'; });
+    if (k === 'history') return isObj(v) && Array.isArray(v.list) && v.list.every(function (r) { return isObj(r) && Array.isArray(r.players); });
+    return isObj(v) && Array.isArray(v.matches) && v.matches.every(function (m) { return isObj(m) && Array.isArray(m.players) && Array.isArray(m.entries); });
+  }
+  function backupText(data) { return JSON.stringify({ kind: 'card-night-backup', format: 1, app: APP_VERSION, made: new Date().toISOString(), data: data || allData() }, null, 1); }
+  function parseBackup(text) {
+    text = String(text || '').replace(/^﻿/, '').trim();
+    var a = text.indexOf('{'), b = text.lastIndexOf('}'), b2;   // allow extra words around a pasted backup
+    try { b2 = JSON.parse(text.slice(a, b + 1)); } catch (err) { return { problem: 'This is not a Card Night backup, or part of it is missing.' }; }
+    if (!b2 || b2.kind !== 'card-night-backup' || !b2.data || typeof b2.data !== 'object') return { problem: 'This is not a Card Night backup.' };
+    if (!(b2.format >= 1)) return { problem: 'This backup could not be read.' };
+    if (b2.format > 1) return { problem: 'This backup was made by a newer version of Card Night. Update the app, then try again.' };
+    var data = {}, bad = false;
+    Object.keys(b2.data).forEach(function (k) {
+      if (!KEY_OK.test(k)) return;
+      if (/^game\./.test(k) && gameIds.indexOf(k.slice(5)) < 0) return;      // a game this app does not have
+      if (goodShape(k, b2.data[k])) data[k] = b2.data[k]; else bad = true;
+    });
+    if (bad) return { problem: 'This backup is damaged, so it was not used. Nothing was changed.' };
+    return { data: data, made: b2.made };
+  }
+  function backupFile(data) {
+    if (data && data.type === 'click') data = null;   // called from a button
+    var name = 'card-night-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    var file = new File([backupText(data)], name, { type: 'application/json' });
+    /* Share the file alone: a title or text is saved as a second file on some phones. */
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(function (err) { if (err && err.name !== 'AbortError') download(); });
+        return;
+      }
+    } catch (err) {}
+    download();
+    function download() {
+      var url = URL.createObjectURL(file), link = el('a', { href: url, download: name });
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    }
+  }
+  function checkUpdate(byHand) {
+    if (updateState === 'downloading') return;
+    if (!byHand && navigator.onLine === false) return;
+    if (byHand) { updateState = 'checking'; draw(); }
+    fetch('version.json?fresh=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('version.json ' + r.status); return r.json(); })
+      .then(function (v) {
+        offered = v && Number(v.version) > APP_VERSION && Array.isArray(v.files) ? v : null;
+        updateState = offered ? 'new' : 'current';
+        if (view.name === 'shelf' || view.name === 'more') draw();
+      })
+      .catch(function () { if (byHand) { updateState = 'offline'; draw(); } });
+  }
+  /* Download every file first. Only when all arrived and really are the new version: safety copy, then switch, then reload. */
+  function applyUpdate(v) {
+    /* The offered list must be the app's own files, inside the app. */
+    var t = Date.now(), files = [];
+    v.files.concat(['index.html']).forEach(function (f) { if (typeof f === 'string' && files.indexOf(f) < 0) files.push(f); });
+    if (files.indexOf('app.js') < 0 || files.some(function (f) { return /^([a-z]+:|\/|\.\.)/i.test(f) || f.indexOf('..') >= 0; })) {
+      updateState = 'failed'; flash = 'That update does not look right, so it was not used. Nothing was changed.'; draw(); return;
+    }
+    updateState = 'downloading'; draw();
+    files.push('version.json');
+    Promise.all(files.map(function (f) {
+      return fetch(f + '?fresh=' + t, { cache: 'no-store' }).then(function (res) {
+        if (!res.ok) throw new Error(f + ' ' + res.status);
+        if (f !== 'app.js' && f !== 'index.html' && f !== 'version.json') return [f, res];
+        return res.clone().text().then(function (txt) {
+          if (f === 'app.js' && txt.indexOf('APP_VERSION = ' + v.version + ';') < 0) throw new Error('not the new version');
+          if (f === 'index.html' && txt.indexOf('Card Night') < 0) throw new Error('not the app page');
+          if (f === 'version.json' && JSON.parse(txt).version !== v.version) throw new Error('version changed');
+          return [f, res];
+        });
+      });
+    })).then(function (got) {
+      if (!takeSafety('update')) { var full = new Error('full'); full.full = true; throw full; }
+      if (!window.caches) return null;
+      /* Keep the old copy of every file, so a failed switch can be put back as it was. */
+      return caches.open(CACHE_NAME).then(function (cache) {
+        return Promise.all(got.map(function (x) { return cache.match(x[0]); })).then(function (olds) {
+          var order = got.filter(function (x) { return x[0] !== 'version.json'; }).concat(got.filter(function (x) { return x[0] === 'version.json'; }));
+          return order.reduce(function (p, x) { return p.then(function () { return cache.put(x[0], x[1]); }); }, Promise.resolve()).catch(function () {
+            return Promise.all(got.map(function (x, i) { return olds[i] ? cache.put(x[0], olds[i]) : cache.delete(x[0]); })).then(function () {
+              var e = new Error('switch failed'); e.putBack = true; throw e;
+            }, function () { var e = new Error('mixed'); e.mixed = true; throw e; });
+          });
+        });
+      });
+    }).then(function () { location.reload(); }, function (err) {
+      updateState = 'failed';
+      flash = err && err.full ? 'Update stopped: this device is out of storage space for the safety copy. Nothing was changed. Save a backup file from More, then remove the old safety copy there.'
+        : err && err.mixed ? 'PROBLEM: the update stopped halfway and could not be undone. Your games and scores are safe. Connect to the internet and tap Update now again to finish it.'
+        : 'The update did not finish, so nothing was changed. Try again with a better connection.';
+      if (err && err.mixed) offered = v;
+      draw();
+    });
+  }
+
+  /* ---------- More: backup, restore, updates, install, about ---------- */
+  function morePage() {
+    var safe = safetyCopy();
+    if (flash) main.appendChild(el('p', { class: 'card flash', role: 'status', text: flash }));
+    flash = null;
+    main.appendChild(el('section', { class: 'card' }, [el('h2', { text: 'Back up' }),
+      el('p', { class: 'small', text: 'One file with every player, game and score on this device: ' + summary(allData()) + '. Keep it somewhere safe, such as your cloud storage.' }),
+      el('div', { class: 'row pair' }, [el('button', { class: 'primary', text: 'Save a backup file', on: backupFile }),
+        el('button', { text: ui.copied ? 'Copied' : 'Copy as text', on: function () {
+          var done = function () { ui.copied = true; draw(); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(backupText()).then(done, function () { ui.showText = true; draw(); });
+          else { ui.showText = true; draw(); }
+        } })]),
+      ui.showText ? el('textarea', { class: 'backup-text', readOnly: true, value: backupText(), label: 'Backup as text. Select it all and copy it.' }) : null
+    ]));
+
+    var restore = el('section', { class: 'card' }, [el('h2', { text: 'Restore' }),
+      el('p', { class: 'small', text: 'Put back a backup. It replaces everything on this device, and a safety copy of what is here now is kept first.' })]);
+    if (ui.pending) {
+      restore.appendChild(el('p', { class: 'warn', role: 'alert', text: 'This backup' + (when(ui.pending.made) ? ' from ' + when(ui.pending.made) : '') + ' holds ' + summary(ui.pending.data) + '. Restoring replaces everything on this device.' }));
+      restore.appendChild(el('div', { class: 'row' }, [
+        el('button', { text: 'Keep what is here', on: function () { ui.pending = null; draw(); } }),
+        el('button', { class: 'primary', text: 'Yes, replace everything', on: function () {
+          var data = ui.pending.data, snap = allData(); ui.pending = null;
+          if (!takeSafety('restore')) { flash = 'This device is out of storage space, so a safety copy could not be kept. Nothing was changed. Save a backup file, then remove the old safety copy below.'; draw(); return; }
+          if (!replaceAll(data)) {
+            flash = replaceAll(snap) ? 'The backup did not fit on this device. Everything you had is back as it was.'
+              : 'PROBLEM: the backup did not fit, and putting back what was here also failed. What you had is kept in the safety copy below.';
+            draw(); return;
+          }
+          flash = 'Backup restored: ' + summary(allData()) + '.'; ui = {}; draw();
+        } })
+      ]));
+    } else {
+      var picker = el('input', { type: 'file', accept: '.json,application/json,text/plain', class: 'vh', id: 'restore-file' });
+      picker.addEventListener('change', function () {
+        var f = picker.files && picker.files[0];
+        if (!f) return;
+        if (f.size > 5000000) { ui.restoreProblem = 'That file is far too big to be a Card Night backup.'; draw(); return; }
+        f.text().then(function (txt) { var r = parseBackup(txt); if (r.problem) { ui.restoreProblem = r.problem; } else { ui.pending = r; ui.restoreProblem = null; } draw(); },
+          function () { ui.restoreProblem = 'That file could not be read.'; draw(); });
+      });
+      restore.appendChild(picker);
+      restore.appendChild(el('div', { class: 'row pair' }, [el('button', { text: 'Pick a backup file', on: function () { picker.click(); } }),
+        el('button', { text: 'Paste a backup', on: function () { ui.paste = !ui.paste; draw(); } })]));
+      if (ui.paste) {
+        var area = el('textarea', { class: 'backup-text', label: 'Paste the backup text here', placeholder: 'Paste the backup text here', value: ui.pasteText || '' });
+        area.addEventListener('input', function () { ui.pasteText = area.value; });
+        restore.appendChild(area);
+        restore.appendChild(el('button', { class: 'wide', text: 'Read the pasted backup', on: function () {
+          var r = parseBackup(area.value); if (r.problem) ui.restoreProblem = r.problem; else { ui.pending = r; ui.restoreProblem = null; ui.paste = false; } draw();
+        } }));
+      }
+      if (ui.restoreProblem) restore.appendChild(el('p', { class: 'warn', role: 'alert', text: ui.restoreProblem }));
+    }
+    if (ui.rescue) restore.appendChild(el('button', { class: 'primary wide', text: 'Save what you had as a file', on: function () { backupFile(ui.rescue); } }));
+    if (safe) {
+      var asking = ui.undoSafety;
+      restore.appendChild(el('div', { class: 'cap filter-cap', text: 'Safety copy' }));
+      restore.appendChild(el('p', { class: 'small', text: 'Saved ' + when(safe.at) + ', just before ' + (safe.why === 'update' ? 'an update' : 'a restore') + ': ' + summary(safe.data) + '. Use it if anything looks wrong.' }));
+      restore.appendChild(asking ? el('div', { class: 'row' }, [
+        el('button', { text: 'Keep what is here', on: function () { ui.undoSafety = false; draw(); } }),
+        el('button', { class: 'primary', text: 'Yes, put the safety copy back', on: function () {
+          /* A swap: what is here now becomes the safety copy, so this can be undone too. */
+          var now = { at: new Date().toISOString(), why: 'restore', from: APP_VERSION, data: allData() };
+          if (!replaceAll(safe.data) || !write(SAFETY, now)) {
+            /* Undo: what was here goes back. If even that fails, offer it as a file at once. */
+            if (replaceAll(now.data)) { write(SAFETY, safe); flash = 'There is not enough storage space to swap safely. Nothing was changed.'; }
+            else { ui.rescue = now.data; flash = 'PROBLEM: the swap did not fit on this device. Save what you had as a file now, with the button below.'; }
+            ui.undoSafety = false; draw(); return;
+          }
+          flash = 'Safety copy put back: ' + summary(allData()) + '.'; ui = {}; draw();
+        } })]) : el('div', { class: 'row' }, ui.dropSafety ? [
+          el('button', { text: 'Keep the safety copy', on: function () { ui.dropSafety = false; draw(); } }),
+          el('button', { text: 'Yes, remove it', on: function () { try { localStorage.removeItem(PREFIX + SAFETY); } catch (err) {} ui.dropSafety = false; flash = 'Safety copy removed.'; draw(); } })
+        ] : [
+          el('button', { text: 'Put the safety copy back', on: function () { ui.undoSafety = true; draw(); } }),
+          el('button', { class: 'quiet', text: 'Remove the safety copy', on: function () { ui.dropSafety = true; draw(); } })
+        ]));
+    }
+    main.appendChild(restore);
+
+    var upd = el('section', { class: 'card' }, [el('h2', { text: 'Updates' }), el('p', { class: 'small', text: 'You have version ' + APP_VERSION + '. Updates only happen when you tap Update now, and your scores are kept.' })]);
+    var said = { checking: 'Checking…', current: 'This is the latest version.', offline: 'Could not check. You may be offline.', downloading: 'Downloading the update…', failed: 'The last update did not finish. Nothing was changed.' }[updateState];
+    if (offered) upd.appendChild(el('p', { text: 'Version ' + offered.version + ' is ready: ' + (offered.notes || 'a newer version.') + ' Update it from the home page.' }));
+    else if (said) upd.appendChild(el('p', { role: 'status', text: said }));
+    upd.appendChild(el('button', { text: 'Check for updates', on: function () { checkUpdate(true); } }));
+    main.appendChild(upd);
+
+    main.appendChild(el('section', { class: 'card' }, [el('h2', { text: 'Put it on your home screen' }),
+      el('p', { class: 'small', text: 'Installed, Card Night opens like an app and works with no connection.' }),
+      el('details', null, [el('summary', { text: 'iPhone or iPad' }), el('ul', { class: 'learn-list' }, [
+        el('li', { text: 'Open this page in Safari.' }), el('li', { text: 'Tap the Share button (a square with an arrow), then Add to Home Screen.' }),
+        el('li', { text: 'On iPhone and iPad, the home screen app keeps its own scores, apart from Safari. To move scores across, back up in one and restore in the other.' })])]),
+      el('details', null, [el('summary', { text: 'Android' }), el('ul', { class: 'learn-list' }, [
+        el('li', { text: 'Open this page in Chrome.' }), el('li', { text: 'Tap the menu (three dots), then Add to Home screen or Install app.' })])]),
+      el('details', null, [el('summary', { text: 'Computer' }), el('ul', { class: 'learn-list' }, [
+        el('li', { text: 'In Chrome or Edge: click the install button at the right end of the address bar, or open the menu and choose Install.' }),
+        el('li', { text: 'In Safari on a Mac: File, then Add to Dock.' })])])
+    ]));
+
+    main.appendChild(el('section', { class: 'card' }, [el('h2', { text: 'About' }),
+      el('p', { text: 'Card Night Scorekeeper, also called NXLX.Scorekeeper. Made by Anthony Giglio, NXLX.Systems, Saskatoon.' }),
+      el('p', { class: 'small', text: 'No account, no ads, no subscription. Everything stays on this device.' }),
+      el('p', { class: 'small', text: 'The rules are written in our own words. Sources: pagat.com and the American Cribbage Congress.' }),
+      el('div', { class: 'row pair' }, [
+        el('a', { class: 'button-link', href: LINKS.sibling, target: '_blank', rel: 'noopener', text: 'Phase 10 Scorekeeper' }),
+        el('a', { class: 'button-link', href: LINKS.shop, target: '_blank', rel: 'noopener', text: 'More from NXLX' })
+      ])
+    ]));
+  }
+
   /* ---------- views ---------- */
   function go(next) {
     /* Rules from a game keep the game screen as it was, half-tapped cards included. */
     if (view.name === 'score' && next.name !== 'learn') pruneFinished(view.id);
-    view = next; ui = next.ui || {}; delete next.ui; paint(); window.scrollTo(0, 0);
+    view = next; ui = next.ui || {}; delete next.ui; conflictNote = false; paint(); window.scrollTo(0, 0);
     (backButton.hidden ? title : backButton).focus({ preventScroll: true });
   }
   function describe(node) {
@@ -439,13 +699,21 @@
   }
   function paint() {
     main.textContent = '';
-    notice.hidden = !saveFailed;
+    notice.textContent = '';
+    if (saveFailed) {
+      notice.appendChild(el('span', { text: 'The last change could not be saved on this device. Its storage may be full, or private browsing may be on. ' }));
+      notice.appendChild(el('button', { text: 'Back up now', on: backupFile }));
+    } else if (conflictNote) {
+      notice.appendChild(el('span', { text: 'This game was changed in another window, so this screen now shows the latest scores. Your last tap here was not saved: make it again.' }));
+    }
+    notice.hidden = !(saveFailed || conflictNote);
     var back = view.name !== 'shelf';
     backButton.hidden = !back;
     if (view.name === 'shelf') { title.textContent = 'Card Night'; shelf(); }
     else if (view.name === 'game') { title.textContent = games[view.id].name; gamePage(games[view.id]); }
     else if (view.name === 'setup') { title.textContent = 'New game'; setup(games[view.id]); }
     else if (view.name === 'score') { title.textContent = games[view.id].name; scoreScreen(games[view.id]); }
+    else if (view.name === 'more') { title.textContent = 'More'; morePage(); }
     else if (view.name === 'players') { title.textContent = 'Players'; playersPage(); }
     else if (view.name === 'history') { title.textContent = 'History'; historyPage(); }
     else if (view.name === 'learn') { title.textContent = 'Learn ' + games[view.id].name; learnPage(games[view.id]); }
@@ -461,7 +729,7 @@
   function welcomeCard() {
     var open = 0;
     gameIds.forEach(function (id) { open += openMatches(id).length; });
-    var past = read('history', { v: 1, list: [] }).list;
+    var past = historyData().list;
     var last = past.length ? past[past.length - 1] : null;
     if (!open && !last && !players().list.length) {
       var first = games[gameIds[0]];
@@ -489,6 +757,20 @@
 
   function shelf() {
     main.appendChild(welcomeCard());
+    if (flash) main.appendChild(el('p', { class: 'card flash', role: 'status', text: flash }));
+    flash = null;
+    /* Updates are offered here only, never during a game. */
+    if (offered) {
+      var v = offered;
+      main.appendChild(el('section', { class: 'card update' }, [el('h2', { text: 'Update available' }),
+        el('p', { text: 'Version ' + v.version + ': ' + (v.notes || 'a newer version.') }),
+        el('p', { class: 'small', text: updateState === 'downloading' ? 'Downloading. The app reloads when it is done.' : 'Your games and scores are kept, and a safety copy is saved first.' }),
+        updateState === 'downloading' ? null : el('div', { class: 'row' }, ui.updating ? [
+          el('button', { text: 'Not now', on: function () { ui.updating = false; draw(); } }),
+          el('button', { class: 'primary', text: 'Yes, update now', on: function () { ui.updating = false; applyUpdate(v); } })
+        ] : [el('button', { class: 'primary', text: 'Update now', on: function () { ui.updating = true; draw(); } })])
+      ]));
+    }
     gameIds.forEach(function (id) {
       openMatches(id).forEach(function (m) { main.appendChild(matchCard(games[id], m, true)); });
     });
@@ -511,7 +793,8 @@
     if (!gameIds.length) main.appendChild(el('p', { class: 'small', text: 'Loading the games…' }));
     main.appendChild(el('div', { class: 'row pair more' }, [
       el('button', { text: 'History', on: function () { go({ name: 'history' }); } }),
-      el('button', { text: 'Players', on: function () { go({ name: 'players' }); } })
+      el('button', { text: 'Players', on: function () { go({ name: 'players' }); } }),
+      el('button', { text: 'More', label: 'More: backup, updates, install, about', on: function () { go({ name: 'more' }); } })
     ]));
   }
 
@@ -593,6 +876,11 @@
       el: el, state: s.matches[at], ui: ui, player: player,
       redraw: draw,
       save: function (next) {
+        /* Another window may have changed this game since it was drawn here. Theirs is newer: keep it. */
+        var painted = s.matches[at], stored = slot(g.id).matches.filter(function (m) { return m.id === view.match; })[0];
+        if (!stored || (stored.rev || 0) !== (painted.rev || 0)) { conflictNote = true; ui = {}; draw(); return; }
+        conflictNote = false;
+        next.rev = (painted.rev || 0) + 1;
         next.id = view.match;
         ui.ending = false;
         var result = g.score(next);
@@ -607,6 +895,8 @@
       },
       playAgain: function () {
         var old = s.matches[at], n = old.players.length;
+        var stored = slot(g.id).matches.filter(function (m) { return m.id === old.id; })[0];
+        if (!stored || (stored.rev || 0) !== (old.rev || 0)) { conflictNote = true; ui = {}; draw(); return; }
         var state = g.newGame(old.players, { dealer: ((old.dealer || 0) + 1) % n });
         state.started = new Date().toISOString();
         state.id = newId();
@@ -655,6 +945,10 @@
     backButton.addEventListener('click', goBack);
     document.getElementById('version').textContent = 'Version ' + APP_VERSION;
     draw();
+    /* Another tab or the installed app saved: show its newer data here. */
+    window.addEventListener('storage', function (e) { if ((!e.key || e.key.indexOf(PREFIX) === 0) && view.name !== 'more') draw(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (view.name !== 'more') draw(); checkUpdate(false); } });
+    if (location.protocol === 'https:') checkUpdate(false);
     fetch('version.json').then(function (r) { return r.json(); }).then(function (v) {
       gameIds = Array.isArray(v.games) ? v.games : [];
       loadGames(gameIds, function () { gameIds.forEach(pruneFinished); draw(); });
