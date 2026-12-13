@@ -186,7 +186,7 @@
 
     if (!over && state.stage === 'play') {
       var play = el('section', { class: 'card' });
-      play.appendChild(el('div', { class: 'step' }, [el('span', { class: 'step-now', text: 'Now: the play' }), el('span', { class: 'small', text: 'Take turns laying a card and saying the running count. Tap anything that scores.' })]));
+      play.appendChild(el('div', { class: 'step focus-here', tabIndex: -1 }, [el('span', { class: 'step-now', text: 'Now: the play' }), el('span', { class: 'small', text: 'Take turns laying a card and saying the running count. Tap anything that scores.' })]));
       play.appendChild(el('div', { class: 'cap', text: 'Who scored?' }));
       var who = el('div', { class: 'row who' });
       state.players.forEach(function (p) {
@@ -206,7 +206,7 @@
       play.appendChild(el('details', null, [el('summary', { text: 'What do these mean?' }), el('ul', { class: 'plain' }, PEG.map(function (g) {
         return el('li', null, [el('b', { text: g.name + ' (' + g.points + '): ' }), el('span', { text: g.help })]);
       }))]));
-      play.appendChild(el('button', { class: 'primary wide', text: 'All cards played: count the hands', on: function () { change(setStage(state, 'show')); } }));
+      play.appendChild(el('button', { class: 'primary wide', text: 'All cards played: count the hands', on: function () { ui.focusWanted = true; change(setStage(state, 'show')); } }));
       box.appendChild(play);
     }
 
@@ -236,13 +236,13 @@
         counter(show);
       } else {
         ui.count = null;
-        show.appendChild(el('button', { class: 'primary wide focus-here', text: 'Next hand: ' + name(state.players[(state.dealer + 1) % state.players.length]) + ' deals', on: function () { change(nextHand(state)); } }));
+        show.appendChild(el('button', { class: 'primary wide focus-here', text: 'Next hand: ' + name(state.players[(state.dealer + 1) % state.players.length]) + ' deals', on: function () { ui.focusWanted = true; change(nextHand(state)); } }));
       }
-      show.appendChild(el('button', { class: 'quiet', text: 'Back to the play', on: function () { ui.count = null; change(setStage(state, 'play')); } }));
+      show.appendChild(el('button', { class: 'quiet', text: 'Back to the play', on: function () { ui.count = null; ui.focusWanted = true; change(setStage(state, 'play')); } }));
       if (next && !ui.skipping) show.appendChild(el('button', { class: 'quiet', text: 'Deal the next hand without counting the rest', on: function () { ui.skipping = true; ctx.redraw(); } }));
       if (next && ui.skipping) {
         show.appendChild(el('button', { class: 'quiet', text: 'Keep counting', on: function () { ui.skipping = false; ctx.redraw(); } }));
-        show.appendChild(el('button', { class: 'quiet', text: 'Yes, deal the next hand', on: function () { ui.skipping = false; ui.count = null; change(nextHand(state)); } }));
+        show.appendChild(el('button', { class: 'quiet', text: 'Yes, deal the next hand', on: function () { ui.skipping = false; ui.count = null; ui.focusWanted = true; change(nextHand(state)); } }));
         show.appendChild(el('p', { class: 'warn', role: 'alert', text: 'The hands not counted yet will score nothing. This cannot be undone.' }));
       }
       box.appendChild(show);

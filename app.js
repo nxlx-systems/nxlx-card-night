@@ -170,7 +170,7 @@
     /* A screen can ask for focus on its next step (ui.focusWanted) by marking one element focus-here. */
     var want = ui.focusWanted ? main.querySelector('.focus-here') : null;
     ui.focusWanted = false;
-    if (want) { want.focus({ preventScroll: true }); want.scrollIntoView({ block: 'nearest' }); }
+    if (want) { want.focus({ preventScroll: true }); want.scrollIntoView({ block: 'start' }); }
     else refocus(was);
   }
   function paint() {

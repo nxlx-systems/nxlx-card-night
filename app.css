@@ -69,7 +69,11 @@ div.player{border:1px solid var(--line);border-radius:12px}
 .who{margin:0 0 14px}
 .who .chip{flex:1;justify-content:center;min-height:50px}
 .count-cap{margin-top:14px;color:var(--ink)}
-.count-cap:focus{outline:none}
+.count-cap:focus,.step:focus{outline:none}
+/* Where the page settles when a step changes: the new step at the top, with the list of hands above it still in view. */
+.focus-here{scroll-margin-top:12px}
+.count-cap.focus-here{scroll-margin-top:190px}
+button.focus-here{scroll-margin-top:240px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tile{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left}
 .line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
