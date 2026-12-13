@@ -1,0 +1,41 @@
+name: Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Static checks and scoring tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Versions, file list, storage prefix, scripts
+        run: node tests/static.mjs
+      - name: Scoring rules
+        run: node --test
+      - name: sw.js stays the same between versions
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'sw-change')
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if git cat-file -e "origin/$BASE:sw.js" 2>/dev/null && ! git diff --quiet "origin/$BASE"...HEAD -- sw.js; then
+            echo "::error file=sw.js::sw.js changed. A changed sw.js updates installed apps without Update now (see docs/RELEASING.md). If this change is really needed, add the label sw-change to the pull request."
+            exit 1
+          fi
+          echo "sw.js unchanged or new."
