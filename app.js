@@ -53,8 +53,8 @@
     return found || { id: id, name: 'Someone', color: '#888888' };
   }
   function addPlayer(name) {
-    name = name.trim().slice(0, 24);
-    if (!name) return null;
+    name = cleanName(name);
+    if (!name || nameTaken(name)) return null;   // two players never share a name
     var data = players();
     /* The first colour nobody on the list is using, so new players stand apart. */
     var used = data.list.filter(function (x) { return !x.hidden; }).map(function (x) { return x.color; });
@@ -73,8 +73,9 @@
     write('players', data);
   }
   function activePlayers() { return players().list.filter(function (p) { return !p.hidden; }); }
+  function cleanName(name) { return String(name || '').trim().replace(/\s+/g, ' ').slice(0, 24); }
   function nameTaken(name, exceptId) {
-    var n = name.trim().toLowerCase();
+    var n = cleanName(name).toLowerCase();
     return activePlayers().some(function (p) { return p.id !== exceptId && p.name.toLowerCase() === n; });
   }
   function displayName(record, id) {
@@ -286,15 +287,15 @@
         var input = el('input', { type: 'text', maxLength: 24, value: ui.draft !== undefined ? ui.draft : p.name, label: 'New name for ' + p.name, autocomplete: 'off' });
         input.addEventListener('input', function () { ui.draft = input.value; });
         function save() {
-          var name = input.value.trim().slice(0, 24);
+          var name = cleanName(input.value);
           if (!name) { ui.problem = 'A name cannot be empty.'; draw(); return; }
           if (nameTaken(name, p.id)) { ui.problem = 'Someone is already called ' + name + '. Add a letter to tell them apart.'; ui.draft = input.value; draw(); return; }
           changePlayer(p.id, function (x) { x.name = name; });
-          ui.editing = null; ui.draft = undefined; ui.problem = null; draw();
+          ui.editing = null; ui.draft = undefined; ui.problem = null; ui.justEdited = p.id; ui.focusWanted = true; draw();
         }
         input.addEventListener('keydown', function (e) { if (e.key === 'Enter') save(); });
         row.appendChild(el('div', { class: 'row add' }, [input, el('button', { text: 'Save', on: save }),
-          el('button', { class: 'quiet', text: 'Cancel', on: function () { ui.editing = null; ui.draft = undefined; ui.problem = null; draw(); } })]));
+          el('button', { class: 'quiet', text: 'Cancel', on: function () { ui.editing = null; ui.draft = undefined; ui.problem = null; ui.justEdited = p.id; ui.focusWanted = true; draw(); } })]));
         if (ui.problem) row.appendChild(el('p', { class: 'warn', role: 'alert', text: ui.problem }));
         row.appendChild(el('div', { class: 'cap', text: 'Colour' }));
         row.appendChild(el('div', { class: 'row swatches' }, COLOURS.map(function (c, i) {
@@ -313,18 +314,18 @@
       } else {
         row.appendChild(el('div', { class: 'line person-line' }, [
           el('span', { class: 'chip-like' }, [el('span', { class: 'dot', style: 'background:' + p.color }), el('span', { text: p.name })]),
-          el('button', { text: 'Change', label: 'Change ' + p.name, on: function () { ui.editing = p.id; ui.draft = undefined; ui.problem = null; ui.removing = null; draw(); } })
+          el('button', { class: ui.justEdited === p.id ? 'focus-here' : null, text: 'Change', label: 'Change ' + p.name, on: function () { ui.editing = p.id; ui.draft = undefined; ui.problem = null; ui.removing = null; draw(); } })
         ]));
       }
       box.appendChild(row);
     });
     var add = el('input', { type: 'text', maxLength: 24, placeholder: 'Name', label: 'New player name', autocomplete: 'off', value: ui.newName || '' });
-    add.addEventListener('input', function () { ui.newName = add.value; });
+    add.addEventListener('input', function () { ui.newName = add.value; if (ui.addProblem) { ui.addProblem = null; draw(); } });
     function addOne() {
       var name = add.value.trim();
       if (!name) return;
-      if (nameTaken(name)) { ui.addProblem = 'Someone is already called ' + name + '.'; draw(); return; }
-      addPlayer(name); ui.newName = ''; ui.addProblem = null; draw();
+      if (!addPlayer(name)) { ui.addProblem = 'Someone is already called ' + cleanName(name) + '.'; draw(); return; }
+      ui.newName = ''; ui.addProblem = null; draw();
     }
     add.addEventListener('keydown', function (e) { if (e.key === 'Enter') addOne(); });
     box.appendChild(el('div', { class: 'row add' }, [add, el('button', { text: 'Add player', on: addOne })]));
@@ -334,7 +335,7 @@
 
   /* ---------- history ---------- */
   function historyPage() {
-    var all = read('history', { v: 1, list: [] }).list.filter(function (r) { return r && Array.isArray(r.players) && r.totals; }).slice().reverse();
+    var all = read('history', { v: 1, list: [] }).list.filter(function (r) { return r && typeof r.game === 'string' && r.game && Array.isArray(r.players) && r.totals; }).slice().reverse();
     var f = ui.filter || (ui.filter = { game: null, player: null });
     var gameList = [], peopleList = [];
     all.forEach(function (r) {
@@ -356,7 +357,12 @@
       });
       return row;
     }
-    var nameFor = function (id) { var r = all.filter(function (x) { return x.players.indexOf(id) >= 0; })[0]; return displayName(r, id); };
+    /* A removed player is marked, so a new player with the same name is not mistaken for them. */
+    var nameFor = function (id) {
+      var r = all.filter(function (x) { return x.players.indexOf(id) >= 0; })[0];
+      var gone = players().list.some(function (p) { return p.id === id && p.hidden; });
+      return displayName(r, id) + (gone ? ' (removed)' : '');
+    };
     var filters = el('section', { class: 'card' }, [el('div', { class: 'cap', text: 'Game' }), chips('Game', gameList, 'game', gameName),
       el('div', { class: 'cap filter-cap', text: 'Player' }), chips('Player', peopleList, 'player', nameFor)]);
     main.appendChild(filters);
@@ -385,7 +391,7 @@
       var scores = r.players.map(function (p) { return displayName(r, p) + ' ' + (r.totals[p] || 0); }).join(' · ');
       var card = el('section', { class: 'card' }, [
         el('div', { class: 'cap', text: gameName(r.game) + (when(r.ended) ? ' · ' + when(r.ended) : '') }),
-        el('h2', { text: displayName(r, r.winner) + ' won' + (extra && extra.skunk ? ', a ' + extra.skunk : '') }),
+        el('h2', { text: r.players.indexOf(r.winner) < 0 ? 'No winner recorded' : displayName(r, r.winner) + ' won' + (extra && extra.skunk ? ', a ' + extra.skunk : '') }),
         el('p', { class: 'match-scores', text: scores })
       ]);
       if (open && r.detail && Array.isArray(r.detail.entries)) {
@@ -398,7 +404,7 @@
         });
       }
       card.appendChild(el('button', { class: 'quiet', 'aria-expanded': open ? 'true' : 'false', text: open ? 'Hide the details' : 'Show the details',
-        label: (open ? 'Hide the details of ' : 'Show the details of ') + gameName(r.game) + ', ' + scores, on: function () { ui.openRecord = open ? null : r.id; draw(); } }));
+        label: (open ? 'Hide the details of ' : 'Show the details of ') + gameName(r.game) + ', ' + scores + (when(r.ended) ? ', ' + when(r.ended) : ''), on: function () { ui.openRecord = open ? null : r.id; draw(); } }));
       main.appendChild(card);
     });
   }
@@ -544,9 +550,14 @@
     if (!activePlayers().length) row.appendChild(el('p', { class: 'small', text: 'No players yet. Add the first one below.' }));
     who.appendChild(row);
     var input = el('input', { type: 'text', maxLength: 24, placeholder: 'Name', label: 'New player name', autocomplete: 'off' });
-    function add() { var p = addPlayer(input.value); if (p) { if (ui.picked.length < max) ui.picked.push(p.id); draw(); } }
+    function add() {
+      var p = addPlayer(input.value);
+      if (p) { ui.addProblem = null; if (ui.picked.length < max) ui.picked.push(p.id); draw(); }
+      else if (cleanName(input.value)) { ui.addProblem = 'Someone is already called ' + cleanName(input.value) + '. Tap their name above, or add a letter to tell them apart.'; draw(); }
+    }
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') add(); });
     who.appendChild(el('div', { class: 'row add' }, [input, el('button', { text: 'Add player', on: add })]));
+    if (ui.addProblem) who.appendChild(el('p', { class: 'warn', role: 'alert', text: ui.addProblem }));
     main.appendChild(who);
 
     var enough = ui.picked.length >= min && ui.picked.length <= max;
