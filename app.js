@@ -789,7 +789,7 @@
       main.appendChild(el('button', { class: 'card game-card', on: function () { go({ name: 'game', id: id }); } }, [
         el('span', { class: 'game-name', text: g.name }),
         el('span', { class: 'small', text: g.tagline }),
-        el('span', { class: 'facts', text: g.players[0] + ' to ' + g.players[1] + ' players · about ' + g.minutes + ' minutes' + (g.difficulty ? ' · ' + g.difficulty : '') })
+        el('span', { class: 'facts', text: (g.players[0] === g.players[1] ? g.players[0] : g.players[0] + ' to ' + g.players[1]) + ' players · about ' + g.minutes + ' minutes' + (g.difficulty ? ' · ' + g.difficulty : '') })
       ]));
     });
     if (!gameIds.length) main.appendChild(el('p', { class: 'small', text: 'Loading the games…' }));
