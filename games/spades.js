@@ -322,7 +322,7 @@
     score: score,
     progress: progress,
     details: details,
-    goodState: function (m) { return Array.isArray(m.hands) && typeof m.target === 'number' && m.players.length === 4; },
+    goodState: function (m) { return Array.isArray(m.hands) && typeof m.target === 'number' && typeof m.dealer === 'number' && m.players.length === 4; },
     screen: screen
   };
 
