@@ -819,7 +819,23 @@
       ui.picked = s.last.filter(function (id) { return data.list.some(function (p) { return p.id === id && !p.hidden; }); });
       ui.dealer = 0;
     }
-    var min = g.players[0], max = g.players[1];
+    /* A game's choices can change how many may play (Gin Rummy is for two), so they are settled first. */
+    ui.opts = ui.opts || {};
+    (g.options || []).forEach(function (o) { if (ui.opts[o.id] === undefined) ui.opts[o.id] = o.choices[0].value; });
+    var range = g.playersFor ? safely(function () { return g.playersFor(ui.opts); }, g.players) : g.players;
+    var min = range[0], max = range[1];
+    /* Choices a game offers before it starts, such as the target score. The first choice is the usual one.
+       A choice marked `first` (Which rummy?) comes before the players. */
+    function optionCard(o) {
+      var orow = el('div', { class: 'row' });
+      o.choices.forEach(function (c) {
+        orow.appendChild(el('button', { class: 'chip', pressed: ui.opts[o.id] === c.value, text: c.label, on: function () { ui.opts[o.id] = c.value; draw(); } }));
+      });
+      var chosen = o.choices.filter(function (c) { return c.value === ui.opts[o.id]; })[0];
+      main.appendChild(el('section', { class: 'card' }, [el('h2', { text: o.label }), o.help ? el('div', { class: 'small', text: o.help }) : null, orow,
+        chosen && chosen.help ? el('p', { class: 'small', text: chosen.help }) : null]));
+    }
+    (g.options || []).filter(function (o) { return o.first; }).forEach(optionCard);
     var who = el('section', { class: 'card' }, [
       el('h2', { text: 'Who is playing?' }),
       el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Tap them in order going left around the table.' + (g.teams ? ' Partners sit opposite: seats 1 and 3 play seats 2 and 4.' : '') })
@@ -857,16 +873,8 @@
       main.appendChild(deal);
     }
     /* Choices a game offers before it starts, such as the target score. The first choice is the usual one. */
-    ui.opts = ui.opts || {};
-    (g.options || []).forEach(function (o) {
-      if (ui.opts[o.id] === undefined) ui.opts[o.id] = o.choices[0].value;
-      var orow = el('div', { class: 'row' });
-      o.choices.forEach(function (c) {
-        orow.appendChild(el('button', { class: 'chip', pressed: ui.opts[o.id] === c.value, text: c.label, on: function () { ui.opts[o.id] = c.value; draw(); } }));
-      });
-      main.appendChild(el('section', { class: 'card' }, [el('h2', { text: o.label }), o.help ? el('div', { class: 'small', text: o.help }) : null, orow]));
-    });
-    var hint = ui.picked.length < min ? 'Pick at least ' + min + ' players to start.' : ui.picked.length > max ? g.name + ' takes at most ' + max + ' players here.' : '';
+    (g.options || []).filter(function (o) { return !o.first; }).forEach(optionCard);
+    var hint = ui.picked.length < min ? 'Pick at least ' + min + ' players to start.' : ui.picked.length > max ? (g.nameFor ? safely(function () { return g.nameFor(ui.opts); }, g.name) : g.name) + ' takes at most ' + max + ' players here.' : '';
     main.appendChild(el('section', { class: 'card' }, [
       hint ? el('p', { class: 'small', text: hint }) : null,
       el('button', { class: 'primary wide', disabled: !enough, text: 'Start ' + g.name, on: function () {

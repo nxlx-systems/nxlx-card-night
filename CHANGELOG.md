@@ -10,6 +10,7 @@ First build, not public.
 - Any number of games can be in progress at once, even of the same kind.
 - A game in progress is kept. The shelf shows who is playing, the score, the hand and when it began, with Resume and Delete.
 - Counting the hands is a guided walk: each hand opens in the right order, then the crib.
+- Rummy, with "Which rummy?" at the start: basic Rummy for two to six (the cards left in other hands, doubled for going rummy if you like), Gin Rummy for two (knock, undercut and gin, with the hand and game bonuses), and Rummy 500 for two to four (laid down less held). Learning pages for all three and a worked count of each.
 - Scopa for two or three players, to 11 or 21: answer who took most cards, most coins, the settebello and the primiera (with a helper that adds it up), count the scopas. Learning pages and one round to step through.
 - Hearts for three to five players, to 100 or 50: count each player's hearts and tap who took the queen of spades; the pass for each hand is shown and a moon shot is spotted by itself, scored either way. Learning pages and three tricks to step through.
 - Spades for four in two partnerships, to 500 or 300: enter the bids before the hand (nil, and blind nil for a side 100 behind) and the tricks after; bags are counted and every 10 cost 100. Learning pages and one hand to step through.
