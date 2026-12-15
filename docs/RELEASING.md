@@ -1,6 +1,6 @@
 # Releasing Card Night Scorekeeper
 
-The app is not public yet. These rules apply from the first public release.
+These rules apply to every release since the first public one (version 1, December 2026).
 
 ## Every release
 
