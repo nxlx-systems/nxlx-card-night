@@ -116,13 +116,23 @@
     if (entry.lines) e.lines = entry.lines;
     return copy(state, { entries: state.entries.concat([e]) });
   }
+  /* Undo takes back the last step. Once a new hand is dealt and nothing is scored in it yet, the last
+     step is the deal itself, so undo goes back to the hand before, with its dealer and stage. */
+  function canUndo(state) { return state.entries.length > 0 || (state.deals || []).length > 0; }
   function undo(state) {
+    var deals = state.deals || [];
+    var scoredNow = state.entries.some(function (e) { return e.hand === state.hand; });
+    if (!scoredNow && deals.length) {
+      var back = deals[deals.length - 1];
+      return copy(state, { hand: state.hand - 1, dealer: back.dealer, stage: back.stage, deals: deals.slice(0, -1) });
+    }
     if (!state.entries.length) return state;
     return copy(state, { entries: state.entries.slice(0, -1) });
   }
   function setStage(state, stage) { return copy(state, { stage: stage }); }
   function nextHand(state) {
-    return copy(state, { hand: state.hand + 1, stage: 'play', dealer: (state.dealer + 1) % state.players.length });
+    var deals = (state.deals || []).concat([{ dealer: state.dealer, stage: state.stage }]);
+    return copy(state, { hand: state.hand + 1, stage: 'play', dealer: (state.dealer + 1) % state.players.length, deals: deals });
   }
   function setDealer(state, index) { return copy(state, { dealer: index }); }
 
@@ -260,7 +270,7 @@
     });
     log.appendChild(list);
     log.appendChild(el('div', { class: 'row' }, [
-      el('button', { text: 'Undo last', disabled: !state.entries.length, on: function () { change(undo(state)); } }),
+      el('button', { text: 'Undo last', disabled: !canUndo(state), on: function () { change(undo(state)); } }),
       over || state.stage !== 'play' ? null : el('button', { text: 'Change dealer', on: function () { change(setDealer(state, (state.dealer + 1) % state.players.length)); } })
     ]));
     box.appendChild(log);
@@ -495,7 +505,11 @@
     newGame: newGame,
     score: score,
     progress: progress,
-    goodState: function (m) { return Array.isArray(m.entries) && typeof m.hand === 'number'; },
+    goodState: function (m) {
+      return Array.isArray(m.entries) && Array.isArray(m.players) && m.players.length >= 2 && typeof m.hand === 'number' && m.hand >= 1 &&
+        typeof m.target === 'number' && m.target > 0 && (m.stage === 'play' || m.stage === 'show') &&
+        typeof m.dealer === 'number' && m.dealer >= 0 && m.dealer < m.players.length && (m.deals === undefined || Array.isArray(m.deals));
+    },
     /* Lines for the history page's details. */
     details: function (detail, nameOf) {
       if (!detail || !Array.isArray(detail.entries)) return [];

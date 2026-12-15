@@ -262,3 +262,28 @@ test('every card word and small card in the learning pages is known', () => {
     for (const m of t.matchAll(/\{([^}]*)\}/g)) assert.match(m[1], /^(10|[2-9AJQK])[SHDC]$/, 'bad card: ' + m[0]);
   }
 });
+
+test('undo steps back over a deal before it removes points from the hand before', () => {
+  let g = L.newGame(['a', 'b']);
+  g = L.addEntry(g, { p: 'b', pts: 6, why: 'Hand', kind: 'hand' });
+  g = L.setStage(g, 'show');
+  g = L.addEntry(g, { p: 'a', pts: 4, why: 'Crib', kind: 'crib' });
+  g = L.nextHand(g);
+  assert.equal(g.hand, 2); assert.equal(g.dealer, 1);
+  g = L.undo(g);                                  // takes back the deal, keeps the crib's 4
+  assert.equal(g.hand, 1); assert.equal(g.dealer, 0); assert.equal(g.stage, 'show');
+  assert.equal(L.score(g).totals.a, 4);
+  g = L.undo(g);                                  // now the crib
+  assert.equal(L.score(g).totals.a, 0);
+  g = L.nextHand(L.addEntry(g, { p: 'a', pts: 2, why: 'Pair', kind: 'play' }));
+  g = L.addEntry(g, { p: 'b', pts: 1, why: 'Go', kind: 'play' });
+  g = L.undo(g);                                  // a score in the new hand goes first
+  assert.equal(g.hand, 2); assert.equal(L.score(g).totals.b, 6);
+});
+
+test('a saved game missing its target, stage or dealer is refused', () => {
+  const good = L.newGame(['a', 'b']);
+  assert.ok(game.goodState(good));
+  for (const k of ['target', 'stage', 'dealer']) { const bad = { ...good }; delete bad[k]; assert.equal(game.goodState(bad), false, k); }
+  assert.equal(game.goodState({ ...good, dealer: 5 }), false);
+});

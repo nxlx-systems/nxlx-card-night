@@ -208,7 +208,10 @@
     var key = state.hands.length + (state.pending ? 'p' : 'b');
     /* After an undo, the numbers come back as they were, ready to change. */
     if (!ui.entry || ui.entryFor !== key) {
-      ui.entry = state.pending ? { tricks: ui.again && ui.again.tricks || {} } : { bids: ui.again && ui.again.bids || {}, blind: ui.again && ui.again.blind || {} };
+      /* Tricks already counted are held while the bids are changed, then put back. */
+      var again = ui.again || {};
+      if (state.pending) { ui.entry = { tricks: again.tricks || ui.heldTricks || {} }; ui.heldTricks = null; }
+      else { ui.entry = { bids: again.bids || {}, blind: again.blind || {} }; ui.heldTricks = again.tricks || null; }
       ui.again = null; ui.entryFor = key;
     }
     var entry = ui.entry;
@@ -287,7 +290,7 @@
         play.appendChild(ul);
       }
       play.appendChild(el('button', { class: 'primary wide', disabled: !c.ok, text: 'Add this hand', on: function () { var next = addHand(state, entry.tricks); ui.entry = null; ctx.save(next); } }));
-      play.appendChild(el('button', { class: 'quiet', text: 'Change the bids', on: function () { ui.entry = null; ui.again = { bids: copyOf(state.pending.bids), blind: copyOf(state.pending.blind) }; ctx.save(undo(state)); } }));
+      play.appendChild(el('button', { class: 'quiet', text: 'Change the bids', on: function () { ui.entry = null; ui.again = { bids: copyOf(state.pending.bids), blind: copyOf(state.pending.blind), tricks: copyOf(entry.tricks) }; ctx.save(undo(state)); } }));
       box.appendChild(play);
     }
     var log = el('section', { class: 'card' });

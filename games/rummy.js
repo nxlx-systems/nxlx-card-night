@@ -46,21 +46,29 @@
   function handResult(state, hand) {
     return state.kind === 'gin' ? ginHand(hand, state.players) : state.kind === '500' ? fiveHand(hand, state.players) : basicHand(hand, state.players);
   }
+  /* Every number typed for a hand is a whole number from 0 to MAX_HAND. No hand of these games comes near it. */
+  var MAX_HAND = 999, WHOLE = 'Use whole numbers from 0 to ' + MAX_HAND + '.';
+  function bad(x) { return x !== undefined && x !== null && x !== '' && !(typeof x === 'number' && x >= 0 && x <= MAX_HAND && x % 1 === 0); }
+  function given(x) { return typeof x === 'number' && !isNaN(x); }
   function check(state, hand) {
     var P = state.players;
     if (state.kind === '500') {
-      if (P.some(function (p) { return hand.down[p] < 0 || hand.left[p] < 0 || hand.down[p] % 1 || hand.left[p] % 1; })) return { ok: false, why: 'Use whole numbers, 0 or more.' };
-      return P.every(function (p) { return hand.down[p] >= 0 && hand.left[p] >= 0; }) ? { ok: true } : { ok: false, why: 'Enter both numbers for every player (0 is fine).' };
+      if (P.some(function (p) { return bad(hand.down[p]) || bad(hand.left[p]); })) return { ok: false, why: WHOLE };
+      return P.every(function (p) { return given(hand.down[p]) && given(hand.left[p]); }) ? { ok: true } : { ok: false, why: 'Enter both numbers for every player (0 is fine).' };
     }
     if (state.kind === 'gin') {
       if (P.indexOf(hand.knocker) < 0) return { ok: false, why: 'Who knocked or went gin?' };
-      if (!hand.gin && !(hand.knocker_dw >= 0 && hand.knocker_dw <= 10)) return { ok: false, why: 'A knock needs 10 or less in deadwood.' };
+      if (!hand.gin && (bad(hand.knocker_dw) || !given(hand.knocker_dw))) return { ok: false, why: given(hand.knocker_dw) || bad(hand.knocker_dw) ? WHOLE : 'How much deadwood did the knocker have?' };
+      if (!hand.gin && hand.knocker_dw > 10) return { ok: false, why: 'A knock needs 10 or less in deadwood.' };
       if (!hand.gin && hand.knocker_dw === 0) return { ok: false, why: 'No deadwood at all is gin. Tap Went gin.' };
-      if (!(hand.defender >= 0)) return { ok: false, why: 'How much deadwood did the other player have left?' };
+      if (bad(hand.defender)) return { ok: false, why: WHOLE };
+      if (!given(hand.defender)) return { ok: false, why: 'How much deadwood did the other player have left?' };
       return { ok: true };
     }
     if (P.indexOf(hand.out) < 0) return { ok: false, why: 'Who went out?' };
-    if (!P.every(function (p) { return p === hand.out || hand.left[p] >= 0; })) return { ok: false, why: 'Enter the points left in each other hand (0 is fine).' };
+    var others = P.filter(function (p) { return p !== hand.out; });
+    if (others.some(function (p) { return bad(hand.left[p]); })) return { ok: false, why: WHOLE };
+    if (!others.every(function (p) { return given(hand.left[p]); })) return { ok: false, why: 'Enter the points left in each other hand (0 is fine).' };
     return { ok: true };
   }
 

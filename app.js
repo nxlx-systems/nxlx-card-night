@@ -85,7 +85,8 @@
     write('players', data);
   }
   function activePlayers() { return players().list.filter(function (p) { return !p.hidden; }); }
-  function cleanName(name) { return String(name || '').trim().replace(/\s+/g, ' ').slice(0, 24); }
+  /* Cut by characters, not code units, so an emoji at the end is never cut in half. */
+  function cleanName(name) { return Array.from(String(name || '').trim().replace(/\s+/g, ' ')).slice(0, 24).join(''); }
   function nameTaken(name, exceptId) {
     var n = cleanName(name).toLowerCase();
     return activePlayers().some(function (p) { return p.id !== exceptId && p.name.toLowerCase() === n; });
@@ -94,7 +95,9 @@
   function winnersOf(r) { return Array.isArray(r.winners) && r.winners.length ? r.winners : [r.winner]; }
   function displayName(record, id) {
     var known = players().list.some(function (p) { return p.id === id; });
-    return known ? player(id).name : ((record.names || [])[record.players.indexOf(id)] || 'Someone');
+    if (known) return player(id).name;
+    var ps = record && Array.isArray(record.players) ? record.players : [];
+    return ((record && record.names) || [])[ps.indexOf(id)] || 'Someone';
   }
 
   /* ---------- saved games: any number in progress for each kind of game ---------- */
@@ -145,10 +148,19 @@
     saveSlot(id, s);
   }
   /* A finished game lives on in the history, not on the shelf. */
-  function pruneFinished(id) {
+  /* A finished game is kept only while its end card can still be open. On start-up only games that
+     ended more than six hours ago go, so opening a second window does not take the end card (and its
+     Undo and Play again) away from the first. */
+  function pruneFinished(id, oldOnly) {
     var g = games[id];
     if (!g) return;
-    var s = slot(id), keep = s.matches.filter(function (m) { return winnerOf(g, m) === null; });
+    var cutoff = Date.now() - 6 * 3600 * 1000;
+    var ended = {};
+    if (oldOnly) historyData().list.forEach(function (r) { if (r && r.id) ended[r.id] = Date.parse(r.ended); });
+    var s = slot(id), keep = s.matches.filter(function (m) {
+      if (winnerOf(g, m) === null) return true;
+      return oldOnly ? ended[m.recordId] > cutoff : false;
+    });
     if (keep.length !== s.matches.length) { s.matches = keep; saveSlot(id, s); }
   }
   function when(iso) {
@@ -413,6 +425,14 @@
         var lines = g && g.details ? safely(function () { return g.details(r.detail, function (p) { return displayName(r, p); }); }, []) : [];
         if (when(r.started)) card.appendChild(el('p', { class: 'small', text: 'Started ' + when(r.started) + '.' }));
         (Array.isArray(lines) ? lines : []).forEach(function (t) { card.appendChild(el('p', { class: 'small detail-line', text: String(t) })); });
+        /* A game ended by a wrong tap can be taken out of History, with its win. Two taps, like Delete on the shelf. */
+        var asking = ui.forgetting === r.id;
+        card.appendChild(asking ? el('button', { class: 'quiet', text: 'Keep it', on: function () { ui.forgetting = null; draw(); } })
+          : el('button', { class: 'quiet', text: 'Remove from History', label: 'Remove from History: ' + gameName(r.game) + ', ' + scores, on: function () { ui.forgetting = r.id; draw(); } }));
+        if (asking) {
+          card.appendChild(el('button', { class: 'quiet', text: 'Yes, remove it', on: function () { dropHistory(r.id); ui.forgetting = null; ui.openRecord = null; draw(); } }));
+          card.appendChild(el('p', { class: 'warn', role: 'alert', text: 'This takes the game and its win out of History. It cannot be brought back.' }));
+        }
       }
       card.appendChild(el('button', { class: 'quiet', 'aria-expanded': open ? 'true' : 'false', text: open ? 'Hide the details' : 'Show the details',
         label: (open ? 'Hide the details of ' : 'Show the details of ') + gameName(r.game) + ', ' + scores + (when(r.ended) ? ', ' + when(r.ended) : ''), on: function () { ui.openRecord = open ? null : r.id; draw(); } }));
@@ -483,7 +503,8 @@
   }
   function backupFile(data) {
     if (data && data.type === 'click') data = null;   // called from a button
-    var name = 'card-night-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };   // the local date, not the UTC one
+    var name = 'card-night-backup-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
     var file = new File([backupText(data)], name, { type: 'application/json' });
     /* Share the file alone: a title or text is saved as a second file on some phones. */
     try {
@@ -819,6 +840,10 @@
       ui.picked = s.last.filter(function (id) { return data.list.some(function (p) { return p.id === id && !p.hidden; }); });
       ui.dealer = 0;
     }
+    /* A player removed in another window drops out of the picked seats. */
+    var before = ui.picked.length;
+    ui.picked = ui.picked.filter(function (id) { return data.list.some(function (p) { return p.id === id && !p.hidden; }); });
+    if (ui.picked.length !== before) ui.dealer = 0;
     /* A game's choices can change how many may play (Gin Rummy is for two), so they are settled first. */
     ui.opts = ui.opts || {};
     (g.options || []).forEach(function (o) { if (ui.opts[o.id] === undefined) ui.opts[o.id] = o.choices[0].value; });
@@ -850,10 +875,12 @@
     });
     if (!activePlayers().length) row.appendChild(el('p', { class: 'small', text: 'No players yet. Add the first one below.' }));
     who.appendChild(row);
-    var input = el('input', { type: 'text', maxLength: 24, placeholder: 'Name', label: 'New player name', autocomplete: 'off' });
+    /* What is typed is kept in ui, so tapping a chip or coming back to the app does not wipe it. */
+    var input = el('input', { type: 'text', maxLength: 24, placeholder: 'Name', label: 'New player name', autocomplete: 'off', value: ui.newName || '' });
+    input.addEventListener('input', function () { ui.newName = input.value; });
     function add() {
       var p = addPlayer(input.value);
-      if (p) { ui.addProblem = null; if (ui.picked.length < max) ui.picked.push(p.id); draw(); }
+      if (p) { ui.addProblem = null; ui.newName = ''; if (ui.picked.length < max) ui.picked.push(p.id); draw(); }
       else if (cleanName(input.value)) { ui.addProblem = 'Someone is already called ' + cleanName(input.value) + '. Tap their name above, or add a letter to tell them apart.'; draw(); }
     }
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') add(); });
@@ -977,7 +1004,7 @@
     if (location.protocol === 'https:') checkUpdate(false);
     fetch('version.json').then(function (r) { return r.json(); }).then(function (v) {
       gameIds = Array.isArray(v.games) ? v.games : [];
-      loadGames(gameIds, function () { gameIds.forEach(pruneFinished); draw(); });
+      loadGames(gameIds, function () { gameIds.forEach(function (id) { pruneFinished(id, true); }); draw(); });
     }).catch(function () {
       main.textContent = '';
       main.appendChild(el('p', { class: 'warn', text: 'The list of games could not be read. Open the app from its web address and try again.' }));
