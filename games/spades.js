@@ -23,7 +23,7 @@
   }
 
   /* One team's result for one hand. bid 0 means nil. A nil bidder's tricks never count toward the
-     partner's bid, but they are overtricks (bags) all the same. */
+     partner's bid, but they are overtricks (bags) all the same, worth 1 point each like any bag. */
   function teamHand(pair, hand) {
     var lines = [], points = 0, bags = 0, contract = 0, made = 0;
     pair.forEach(function (p) {
@@ -31,7 +31,7 @@
       if (bid === 0) {
         var worth = hand.blind && hand.blind[p] ? BLIND : NIL, kind = hand.blind && hand.blind[p] ? 'Blind nil' : 'Nil';
         if (got === 0) { points += worth; lines.push({ who: p, what: kind + ' made', points: worth }); }
-        else { points -= worth; bags += got; lines.push({ who: p, what: kind + ' failed (took ' + got + ')', points: -worth }); }
+        else { points += got - worth; bags += got; lines.push({ who: p, what: kind + ' failed: took ' + got + ', so ' + got + (got === 1 ? ' bag' : ' bags'), points: got - worth }); }
       } else { contract += bid; made += got; }
     });
     if (contract > 0) {
@@ -173,7 +173,7 @@
         'Starting on the dealer\'s left, each player makes one [bid]: how many tricks they expect to take, from 1 to 13. There is one round of bidding.',
         'Your side needs as many tricks as your bid plus your partner\'s.',
         'You can also bid [nil]: you promise to take no tricks at all. Your partner\'s bid still counts on its own.',
-        'A side at least 100 points behind may bid [blind nil|blind]: nil before looking at your cards. Then you pass two cards face down to your partner, who passes two back.',
+        'A side at least 100 points behind may bid [blind nil|blind]: nil before looking at your cards. Once everyone has bid, you pass two cards face down to your partner, who passes two back.',
         { tip: 'A good first guess: count your aces and kings, and your spades beyond the third. Bid about that many.' }
       ] },
       { title: 'Your turn', body: [
@@ -185,7 +185,7 @@
       { title: 'Scoring a hand', body: [
         'Count each side\'s tricks. A nil bidder\'s tricks never help their partner\'s bid.',
         { points: [['Made your side\'s bid', '10 a trick bid'], ['Each trick over the bid (a [bag])', '1'], ['Fell short of the bid', '10 off a trick bid'], ['[Nil] made', '100'], ['Nil failed', '100 off'], ['[Blind nil|blind] made, or failed', '200, or 200 off'], ['Every 10 bags', '100 off']] },
-        'Bags carry on from hand to hand. When a side reaches 10, it loses 100, and any bags over 10 start the next count.',
+        'If a nil fails, every trick that player took is a bag for the side. Bags carry on from hand to hand. When a side reaches 10, it loses 100, and any bags over 10 start the next count.',
         { tip: 'In the app, enter the bids before you play and the tricks after. It does the sums and counts the bags.' }
       ] },
       { title: 'Winning', body: [

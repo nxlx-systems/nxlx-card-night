@@ -171,6 +171,7 @@
         'An Italian deck of 40 cards, or a normal deck with the 8s, 9s, 10s and jokers taken out. That leaves 40 cards.',
         'Each card has a value:',
         { points: [['Ace', '1'], ['2 to 7', 'their number'], ['Jack', '8'], ['Queen', '9'], ['King', '10']] },
+        { tip: 'Some families swap these: queen 8, jack 9. Agree before you start; the app does not need to know.' },
         'With a normal deck, diamonds stand for [coins], the suit that matters most. The {7D} is the [settebello], the most wanted card in the game.'
       ] },
       { title: 'The deal', body: [

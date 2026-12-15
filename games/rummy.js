@@ -195,10 +195,11 @@
         'In basic Rummy and Rummy 500, the deal moves one player to the left each hand.'
       ] },
       { title: 'Your turn', body: [
+        'The player to the dealer\'s left goes first; with two players, the one who did not deal. Then turns go to the left.',
         'Every turn has three parts:',
         { list: [
           'Draw one card: the top of the [stock], or the top of the [discard pile|discard].',
-          'If you can, lay down one [meld], and [lay off|layoff] any cards you can on melds already on the table. (Some tables allow more than one meld a turn.)',
+          'If you can, lay down one [meld], and [lay off|layoff] any cards you can on melds already on the table. (Some tables allow more than one meld a turn. In Rummy 500 you may lay down as many as you like.)',
           'Discard one card face up. If you took the top discard, you cannot throw that same card back.'
         ] },
         'In basic Rummy you go out when your last card is melded or laid off. You do not need a card left to discard.',
@@ -208,20 +209,21 @@
       { title: 'Scoring a hand', body: [
         'Basic Rummy: the player who went out scores the points of every card still in the other players\' hands.',
         { tip: 'Some tables double the score if a player goes out in one turn, laying everything down at once. This is called going rummy.' },
-        'The first player to reach 100 wins.',
+        'The first player to reach 100 wins. That is the usual target; agree on another if you like.',
         { tip: 'In the app, tap who went out, then type the points left in each other hand.' }
       ] },
       { title: 'Gin Rummy', body: [
         'Two players, 10 cards each. Melds stay in your hand until the end.',
-        'When the cards not in your melds, your [deadwood], add up to 10 or less, you may [knock]: put your last card face down on the discard pile and lay your hand down. The other player then lays down their melds and may lay off cards on yours.',
-        'Knocking with no deadwood at all is [gin].',
+        'The first turn is special. The player who did not deal may take the face-up card or pass. If they pass, the dealer may take it or pass. If both pass, the player who did not deal draws from the stock, and play goes on as normal.',
+        'When the cards not in your melds, your [deadwood], add up to 10 or less, you may [knock]: discard as usual but face down, and lay your hand down. The other player then lays down their melds and may lay off cards on yours.',
+        'Knocking with no deadwood at all is [gin]. Against gin, the other player may not lay off any cards.',
         { points: [['Knock: the difference in deadwood', 'to the knocker'], ['[Undercut]: the other player has the same or less', 'the difference + 10 to them'], ['[Gin]: no deadwood at all', '20 + the other\'s deadwood']] },
         'If only two cards are left in the stock and nobody has knocked, the hand is cancelled. Nobody scores, and the same dealer deals again. There is nothing to enter in the app.',
         'First to 100 wins. Then each player adds 20 for every hand they won, and the winner adds 100, or 200 if the other player scored nothing.'
       ] },
       { title: 'Rummy 500', body: [
         'Played with the two jokers, which can stand for any card.',
-        'You may take a card from deep in the discard pile, picking up every card above it too, as long as you meld that card straight away.',
+        'The discard pile is spread out so every card can be seen. You may take the top card as usual. You may also take a card from deep in the discard pile, picking up every card above it too, as long as you meld that card straight away.',
         'You may lay off on anyone\'s melds; the cards still score for you.',
         'A hand ends when someone has no cards left, or when the stock is empty and the next player does not want the discard.',
         'At the end of each hand, everyone scores the points they laid down, less the points still in their hand. A score can go below zero.',

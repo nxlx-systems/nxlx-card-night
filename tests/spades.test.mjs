@@ -30,12 +30,12 @@ test('nil: 100 or 100 off; the nil tricks never help the partner but are bags', 
   const made = L.teamHand(['a', 'c'], hand({ a: 0, c: 4 }, { a: 0, c: 5 }));
   assert.equal(made.points, 100 + 41);
   const failed = L.teamHand(['a', 'c'], hand({ a: 0, c: 4 }, { a: 2, c: 3 }));
-  assert.equal(failed.points, -100 - 40);              // c took 3 of 4; a's 2 do not help
+  assert.equal(failed.points, -100 + 2 - 40);          // c took 3 of 4; a's 2 do not help, but score 1 each as bags
   assert.equal(failed.bags, 2);
   const blind = L.teamHand(['a', 'c'], hand({ a: 0, c: 4 }, { a: 0, c: 4 }, { a: true }));
   assert.equal(blind.points, 200 + 40);
   const both = L.teamHand(['a', 'c'], hand({ a: 0, c: 0 }, { a: 0, c: 1 }));
-  assert.equal(both.points, 0);                          // one nil made, one failed
+  assert.equal(both.points, 1);                          // one nil made, one failed with 1 bag
 });
 
 test('every 10 bags cost 100, and the count carries on', () => {

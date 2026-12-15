@@ -20,8 +20,8 @@
     { id: 'run5', name: 'Run of 5', points: 5, help: 'The last five cards played make a sequence, in any order.' },
     { id: 'run6', name: 'Run of 6', points: 6, help: 'The last six cards played make a sequence, in any order. Rare.' },
     { id: 'run7', name: 'Run of 7', points: 7, help: 'The last seven cards played make a sequence, in any order. The longest possible.' },
-    { id: 'go', name: 'Go', points: 1, help: 'The other player could not play without passing 31.' },
-    { id: 'last', name: 'Last card', points: 1, help: 'You played the very last card of the hand.' },
+    { id: 'go', name: 'Go', points: 1, help: 'The other player could not play without passing 31. Not as well as Thirty-one: 31 scores 2 instead.' },
+    { id: 'last', name: 'Last card', points: 1, help: 'You played the very last card of the hand. Not if it made 31: that scores 2 instead.' },
     { id: 'heels', name: 'Jack turned up', points: 2, help: 'The starter card is a jack. The dealer scores 2 (his heels).' }
   ];
 
@@ -454,10 +454,11 @@
       ] },
       { title: 'Your turn: the play', body: [
         'The player to the left of the dealer goes first. Take turns laying one card face up in front of you and saying the new total, the [running count|count]. Keep your own cards in front of you.',
-        'The count can never go past 31. If you can lay a card, you must. If you cannot lay any card without going past 31, say "[go]". The others carry on laying cards if they can.',
+        'The count can never go past 31. If you can lay a card, you must. If you cannot lay any card without going past 31, say "[go]". The others carry on laying cards if they can, even if that means one player lays several cards in a row.',
         'When no one can lay a card, the last player who did scores 1 for the go, or 2 if the count is exactly 31. The count goes back to 0, and the player after the one who laid the last card starts again.',
         'You score when the card you lay makes:',
         { points: [['A count of exactly 15', '2'], ['A count of exactly 31', '2'], ['A [pair] with the card before it', '2'], ['Three of the same rank in a row', '6'], ['Four of the same rank in a row', '12'], ['A [run] of three or more with the cards before it, in any order', '1 a card']] },
+        'Pairs and runs only count within one count. Once the count goes back to 0, a card cannot pair with or run on from cards laid before.',
         'The very last card of the play scores 1, unless it made 31.',
         { tip: 'In the app, tap who scored, then tap what they made. The app adds it up.' }
       ] },

@@ -591,7 +591,7 @@
         } })
       ]));
     } else {
-      var picker = el('input', { type: 'file', accept: '.json,application/json,text/plain', class: 'vh', id: 'restore-file' });
+      var picker = el('input', { type: 'file', accept: '.json,application/json,text/plain', class: 'vh', id: 'restore-file', tabIndex: -1, 'aria-label': 'Backup file to restore' });
       picker.addEventListener('change', function () {
         var f = picker.files && picker.files[0];
         if (!f) return;
