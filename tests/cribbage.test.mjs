@@ -287,3 +287,23 @@ test('a saved game missing its target, stage or dealer is refused', () => {
   for (const k of ['target', 'stage', 'dealer']) { const bad = { ...good }; delete bad[k]; assert.equal(game.goodState(bad), false, k); }
   assert.equal(game.goodState({ ...good, dealer: 5 }), false);
 });
+
+test('a game saved before deals were kept: undo never reaches into the hand before', () => {
+  let g = L.newGame(['a', 'b']);
+  g = L.addEntry(g, { p: 'a', pts: 4, why: 'Crib', kind: 'crib' });
+  g = { ...g, hand: 3 };                         // as an older save would be: no deals list
+  assert.equal(L.undo(g), g);
+  assert.equal(L.score(L.undo(g)).totals.a, 4);
+});
+
+test('History details stop at 121, like the score', () => {
+  let g = L.newGame(['a', 'b']);
+  g = L.addEntry(g, { p: 'a', pts: 119, why: 'Manual', kind: 'manual' });
+  g = L.addEntry(g, { p: 'a', pts: 3, why: 'Run of 3', kind: 'play' });
+  const lines = game.details(g, (p) => p);
+  assert.equal(lines[1], 'a: 2 in the play, 119 from hands');
+});
+
+test('Play again: Cribbage moves the deal itself, the others have moved it already', () => {
+  assert.equal(game.dealsOnNextHand, true);
+});

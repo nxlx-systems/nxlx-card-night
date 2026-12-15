@@ -10,6 +10,12 @@
   var problems = {};               // id -> true when a game file failed to load
   var gameIds = [];                // order on the shelf
   var view = { name: 'shelf' };
+  /* A fast second tap after a save would land on whatever button took the first one's place (a new
+     hand's score tiles, a second pass). Taps in the next moment after a save are ignored. */
+  var savedAt = 0, TAP_GAP = 450;
+  document.addEventListener('click', function (e) {
+    if (Date.now() - savedAt < TAP_GAP && e.target && e.target.closest && e.target.closest('main button')) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   var ui = {};                     // per-screen scratch state, kept between draws
   var saveFailed = false;
   var main, title, backButton, notice;
@@ -151,7 +157,7 @@
   /* A finished game is kept only while its end card can still be open. On start-up only games that
      ended more than six hours ago go, so opening a second window does not take the end card (and its
      Undo and Play again) away from the first. */
-  function pruneFinished(id, oldOnly) {
+  function pruneFinished(id, oldOnly, onlyMatch) {
     var g = games[id];
     if (!g) return;
     var cutoff = Date.now() - 6 * 3600 * 1000;
@@ -159,6 +165,7 @@
     if (oldOnly) historyData().list.forEach(function (r) { if (r && r.id) ended[r.id] = Date.parse(r.ended); });
     var s = slot(id), keep = s.matches.filter(function (m) {
       if (winnerOf(g, m) === null) return true;
+      if (onlyMatch && m.id !== onlyMatch) return true;   // leaving one game never clears another window's end card
       return oldOnly ? ended[m.recordId] > cutoff : false;
     });
     if (keep.length !== s.matches.length) { s.matches = keep; saveSlot(id, s); }
@@ -363,6 +370,11 @@
   function historyPage() {
     var all = historyData().list.filter(function (r) { return r && typeof r.game === 'string' && r.game && Array.isArray(r.players) && r.totals; }).slice().reverse();
     var f = ui.filter || (ui.filter = { game: null, player: null });
+    var keepFilter = function () {   // after a removal, a filter with nothing left goes back to All
+      if (f.game && !all.some(function (r) { return r.game === f.game; })) f.game = null;
+      if (f.player && !all.some(function (r) { return r.players.indexOf(f.player) >= 0; })) f.player = null;
+    };
+    keepFilter();
     var gameList = [], peopleList = [];
     all.forEach(function (r) {
       if (gameList.indexOf(r.game) < 0) gameList.push(r.game);
@@ -473,7 +485,11 @@
   function summary(data) {
     var people = (data.players && Array.isArray(data.players.list) ? data.players.list : []).filter(function (p) { return !p.hidden; }).length;
     var done = data.history && Array.isArray(data.history.list) ? data.history.list.length : 0, open = 0;
-    Object.keys(data).forEach(function (k) { if (/^game\./.test(k) && data[k] && Array.isArray(data[k].matches)) open += data[k].matches.length; });
+    Object.keys(data).forEach(function (k) {
+      if (!/^game\./.test(k) || !data[k] || !Array.isArray(data[k].matches)) return;
+      var g = games[k.slice(5)];
+      open += data[k].matches.filter(function (m) { return !g || safely(function () { return winnerOf(g, m) === null; }, true); }).length;   // a finished game waiting on its end card is not in progress
+    });
     return people + (people === 1 ? ' player, ' : ' players, ') + done + (done === 1 ? ' finished game' : ' finished games') + ' and ' + open + (open === 1 ? ' game in progress' : ' games in progress');
   }
   function goodShape(k, v) {
@@ -693,7 +709,7 @@
   /* ---------- views ---------- */
   function go(next) {
     /* Rules from a game keep the game screen as it was, half-tapped cards included. */
-    if (view.name === 'score' && next.name !== 'learn') pruneFinished(view.id);
+    if (view.name === 'score' && next.name !== 'learn') pruneFinished(view.id, false, view.match);
     view = next; ui = next.ui || {}; delete next.ui; conflictNote = false; paint(); window.scrollTo(0, 0);
     (backButton.hidden ? title : backButton).focus({ preventScroll: true });
   }
@@ -926,6 +942,7 @@
       rich: function (text) { return rich('p', text, g.learn && g.learn.glossary, 'score', 'small'); },
       redraw: draw,
       save: function (next) {
+        savedAt = Date.now();
         /* Another window may have changed this game since it was drawn here. Theirs is newer: keep it. */
         var painted = s.matches[at], stored = slot(g.id).matches.filter(function (m) { return m.id === view.match; })[0];
         if (!stored || (stored.rev || 0) !== (painted.rev || 0)) { conflictNote = true; ui = {}; draw(); return; }
@@ -947,7 +964,10 @@
         var old = s.matches[at], n = old.players.length;
         var stored = slot(g.id).matches.filter(function (m) { return m.id === old.id; })[0];
         if (!stored || (stored.rev || 0) !== (old.rev || 0)) { conflictNote = true; ui = {}; draw(); return; }
-        var nd = g.nextDealer ? g.nextDealer(old.dealer || 0, n) : ((old.dealer || 0) + 1) % n;   // each game deals its own way round
+        /* Most games already moved the deal on when the last hand was added, so the next game starts with
+           that dealer. A game that moves the deal only when the next hand is dealt (Cribbage) moves it here. */
+        var od = (old.dealer || 0) % n;
+        var nd = !g.dealsOnNextHand ? od : g.nextDealer ? g.nextDealer(od, n) : (od + 1) % n;
         var again = { dealer: nd, target: old.target };
         (g.options || []).forEach(function (o) { if (old[o.id] !== undefined) again[o.id] = old[o.id]; });   // same choices as last time
         var state = g.newGame(old.players, again);

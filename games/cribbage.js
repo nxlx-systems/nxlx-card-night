@@ -118,7 +118,7 @@
   }
   /* Undo takes back the last step. Once a new hand is dealt and nothing is scored in it yet, the last
      step is the deal itself, so undo goes back to the hand before, with its dealer and stage. */
-  function canUndo(state) { return state.entries.length > 0 || (state.deals || []).length > 0; }
+  function canUndo(state) { return (state.deals || []).length > 0 || state.entries.some(function (e) { return e.hand === state.hand; }) || (state.hand === 1 && state.entries.length > 0); }
   function undo(state) {
     var deals = state.deals || [];
     var scoredNow = state.entries.some(function (e) { return e.hand === state.hand; });
@@ -126,6 +126,7 @@
       var back = deals[deals.length - 1];
       return copy(state, { hand: state.hand - 1, dealer: back.dealer, stage: back.stage, deals: deals.slice(0, -1) });
     }
+    if (!scoredNow && state.hand > 1) return state;   // a game saved before deals were kept: nothing in this hand to take back
     if (!state.entries.length) return state;
     return copy(state, { entries: state.entries.slice(0, -1) });
   }
@@ -249,11 +250,12 @@
         show.appendChild(el('button', { class: 'primary wide focus-here', text: 'Next hand: ' + name(state.players[(state.dealer + 1) % state.players.length]) + ' deals', on: function () { ui.focusWanted = true; change(nextHand(state)); } }));
       }
       show.appendChild(el('button', { class: 'quiet', text: 'Back to the play', on: function () { ui.count = null; ui.focusWanted = true; change(setStage(state, 'play')); } }));
-      if (next && !ui.skipping) show.appendChild(el('button', { class: 'quiet', text: 'Deal the next hand without counting the rest', on: function () { ui.skipping = true; ctx.redraw(); } }));
+      if (ui.skipping !== undefined && ui.skipping !== false && ui.skipping !== state.hand) ui.skipping = false;
+      if (next && !ui.skipping) show.appendChild(el('button', { class: 'quiet', text: 'Deal the next hand without counting the rest', on: function () { ui.skipping = state.hand; ctx.redraw(); } }));
       if (next && ui.skipping) {
         show.appendChild(el('button', { class: 'quiet', text: 'Keep counting', on: function () { ui.skipping = false; ctx.redraw(); } }));
         show.appendChild(el('button', { class: 'quiet', text: 'Yes, deal the next hand', on: function () { ui.skipping = false; ui.count = null; ui.focusWanted = true; change(nextHand(state)); } }));
-        show.appendChild(el('p', { class: 'warn', role: 'alert', text: 'The hands not counted yet will score nothing. This cannot be undone.' }));
+        show.appendChild(el('p', { class: 'warn', role: 'alert', text: 'The hands not counted yet will score nothing. Undo last takes back the deal if you change your mind.' }));
       }
       box.appendChild(show);
     }
@@ -515,12 +517,17 @@
       if (!detail || !Array.isArray(detail.entries)) return [];
       var hands = detail.entries.reduce(function (m, e) { return Math.max(m, e.hand || 1); }, 1);
       return [hands + (hands === 1 ? ' hand' : ' hands') + ', ' + detail.entries.length + ' scores.'].concat(detail.players.map(function (p) {
-        var mine = detail.entries.filter(function (e) { return e.p === p; });
-        var play = mine.filter(function (e) { return e.kind === 'play'; }).reduce(function (s, e) { return s + e.pts; }, 0);
-        var all = mine.reduce(function (s, e) { return s + e.pts; }, 0);
-        return nameOf(p) + ': ' + play + ' in the play, ' + (all - play) + ' from hands';
+        /* Added up in order and stopped at the target, as the score is: points past 121 do not count. */
+        var cap = detail.target || Infinity, run = 0, play = 0, hands = 0;
+        detail.entries.forEach(function (e) {
+          if (e.p !== p) return;
+          var pts = Math.max(0, Math.min(e.pts, cap - run)); run += pts;
+          if (e.kind === 'play') play += pts; else hands += pts;
+        });
+        return nameOf(p) + ': ' + play + ' in the play, ' + hands + ' from hands';
       }));
     },
+    dealsOnNextHand: true,
     screen: screen
   };
 
