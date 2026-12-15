@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const game = require('../games/spades.js');
 const L = game.logic;
 const P = ['a', 'b', 'c', 'd'];            // partners: a and c, b and d
-const hand = (bids, tricks, blind = {}) => ({ bids, tricks, blind });
+const hand = (bids, tricks, blind = {}) => ({ bids, tricks, blind, nilBags: true });
 
 test('partners sit opposite: seats 1 and 3, and 2 and 4', () => {
   assert.deepEqual(L.teams(P), [['a', 'c'], ['b', 'd']]);
@@ -30,12 +30,12 @@ test('nil: 100 or 100 off; the nil tricks never help the partner but are bags', 
   const made = L.teamHand(['a', 'c'], hand({ a: 0, c: 4 }, { a: 0, c: 5 }));
   assert.equal(made.points, 100 + 41);
   const failed = L.teamHand(['a', 'c'], hand({ a: 0, c: 4 }, { a: 2, c: 3 }));
-  assert.equal(failed.points, -100 - 40);              // c took 3 of 4; a's 2 do not help
+  assert.equal(failed.points, -100 + 2 - 40);          // c took 3 of 4; a's 2 do not help, but score 1 each as bags
   assert.equal(failed.bags, 2);
   const blind = L.teamHand(['a', 'c'], hand({ a: 0, c: 4 }, { a: 0, c: 4 }, { a: true }));
   assert.equal(blind.points, 200 + 40);
   const both = L.teamHand(['a', 'c'], hand({ a: 0, c: 0 }, { a: 0, c: 1 }));
-  assert.equal(both.points, 0);                          // one nil made, one failed
+  assert.equal(both.points, 1);                          // one nil made, one failed with 1 bag
 });
 
 test('every 10 bags cost 100, and the count carries on', () => {
@@ -110,4 +110,14 @@ test('every card word and small card in the learning pages is known', () => {
 test('the game module has the parts the shell needs', () => {
   for (const key of ['id', 'name', 'tagline', 'players', 'minutes', 'dataVersion', 'newGame', 'score', 'screen', 'progress', 'details', 'goodState', 'teams']) assert.ok(game[key] !== undefined, key);
   assert.equal(game.id, 'spades');
+});
+
+test('hands from before the failed-nil bag rule keep the score they were played under', () => {
+  const old = { bids: { a: 0, c: 4 }, tricks: { a: 2, c: 3 }, blind: {} };      // no nilBags: an older hand
+  assert.equal(L.teamHand(['a', 'c'], old).points, -100 - 40);
+  assert.equal(L.teamHand(['a', 'c'], old).bags, 2);
+  let g = L.newGame(['a', 'b', 'c', 'd']);
+  g = L.setBids(g, { a: 0, b: 3, c: 4, d: 3 });
+  g = L.addHand(g, { a: 2, b: 3, c: 3, d: 5 });
+  assert.equal(g.hands[0].nilBags, true);                                         // new hands score failed-nil tricks
 });

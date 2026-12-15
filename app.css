@@ -1,6 +1,6 @@
 /* Card Night Scorekeeper. The look follows Phase 10 Scorekeeper: warm paper, rounded cards, system font. */
 :root{
-  --bg:#f4f1ea; --card:#fffdf8; --ink:#1c1d22; --muted:#6b6a66; --line:#e2ddd2; --field-line:#8f8a80;
+  --bg:#f4f1ea; --card:#fffdf8; --ink:#1c1d22; --muted:#615f5a; --line:#e2ddd2; --field-line:#8f8a80;
   --accent:#bf3a24; --accent-ink:#fff; --good:#267a4d; --gold:#8a6400; --red:#b3261e; --press:#efe9dc;
   --gl:max(16px, env(safe-area-inset-left), calc((100% - 720px) / 2));
   --gr:max(16px, env(safe-area-inset-right), calc((100% - 720px) / 2));
@@ -93,7 +93,7 @@ summary{cursor:pointer;font-weight:600;color:var(--muted);min-height:32px;paddin
 details ul.plain li{padding:4px 0}
 
 .slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0}
-.slot{min-height:64px;padding:2px;font-size:.75rem;font-weight:600;color:var(--muted);border-style:dashed}
+.slot{min-height:64px;padding:2px;font-size:.75rem;font-weight:600;color:var(--muted);border-style:dashed;overflow-wrap:anywhere}
 .slot.filled{font-size:1.1rem;color:var(--ink);border-style:solid}
 .ranks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .ranks button,.suits button{padding:0}

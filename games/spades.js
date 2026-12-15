@@ -23,7 +23,7 @@
   }
 
   /* One team's result for one hand. bid 0 means nil. A nil bidder's tricks never count toward the
-     partner's bid, but they are overtricks (bags) all the same. */
+     partner's bid, but they are overtricks (bags) all the same, worth 1 point each like any bag. */
   function teamHand(pair, hand) {
     var lines = [], points = 0, bags = 0, contract = 0, made = 0;
     pair.forEach(function (p) {
@@ -31,7 +31,11 @@
       if (bid === 0) {
         var worth = hand.blind && hand.blind[p] ? BLIND : NIL, kind = hand.blind && hand.blind[p] ? 'Blind nil' : 'Nil';
         if (got === 0) { points += worth; lines.push({ who: p, what: kind + ' made', points: worth }); }
-        else { points -= worth; bags += got; lines.push({ who: p, what: kind + ' failed (took ' + got + ')', points: -worth }); }
+        else {
+          /* Hands added since the bag rule (C26) carry nilBags: their failed-nil tricks score 1 each. Older hands keep the score they were played under. */
+          var gain = hand.nilBags ? got : 0;
+          points += gain - worth; bags += got; lines.push({ who: p, what: kind + ' failed: took ' + got + ', so ' + got + (got === 1 ? ' bag' : ' bags'), points: gain - worth });
+        }
       } else { contract += bid; made += got; }
     });
     if (contract > 0) {
@@ -92,7 +96,7 @@
   function setBids(state, bids, blind) { return copy(state, { pending: { bids: bids, blind: blind || {} } }); }
   function addHand(state, tricks) {
     if (score(state).winner !== null || !state.pending) return state;
-    var hand = { bids: state.pending.bids, blind: state.pending.blind || {}, tricks: {}, dealer: state.dealer };
+    var hand = { bids: state.pending.bids, blind: state.pending.blind || {}, tricks: {}, dealer: state.dealer, nilBags: true };
     state.players.forEach(function (p) { hand.tricks[p] = tricks[p] > 0 ? Math.floor(tricks[p]) : 0; });
     if (!check(hand, state.players).ok) return state;
     return copy(state, { hands: state.hands.concat([hand]), pending: null, dealer: (state.dealer + 1) % 4 });
@@ -173,7 +177,7 @@
         'Starting on the dealer\'s left, each player makes one [bid]: how many tricks they expect to take, from 1 to 13. There is one round of bidding.',
         'Your side needs as many tricks as your bid plus your partner\'s.',
         'You can also bid [nil]: you promise to take no tricks at all. Your partner\'s bid still counts on its own.',
-        'A side at least 100 points behind may bid [blind nil|blind]: nil before looking at your cards. Then you pass two cards face down to your partner, who passes two back.',
+        'A side at least 100 points behind may bid [blind nil|blind]: nil before looking at your cards. Once everyone has bid, you pass two cards face down to your partner, who passes two back.',
         { tip: 'A good first guess: count your aces and kings, and your spades beyond the third. Bid about that many.' }
       ] },
       { title: 'Your turn', body: [
@@ -185,7 +189,7 @@
       { title: 'Scoring a hand', body: [
         'Count each side\'s tricks. A nil bidder\'s tricks never help their partner\'s bid.',
         { points: [['Made your side\'s bid', '10 a trick bid'], ['Each trick over the bid (a [bag])', '1'], ['Fell short of the bid', '10 off a trick bid'], ['[Nil] made', '100'], ['Nil failed', '100 off'], ['[Blind nil|blind] made, or failed', '200, or 200 off'], ['Every 10 bags', '100 off']] },
-        'Bags carry on from hand to hand. When a side reaches 10, it loses 100, and any bags over 10 start the next count.',
+        'If a nil fails, every trick that player took is a bag for the side. Bags carry on from hand to hand. When a side reaches 10, it loses 100, and any bags over 10 start the next count.',
         { tip: 'In the app, enter the bids before you play and the tricks after. It does the sums and counts the bags.' }
       ] },
       { title: 'Winning', body: [
@@ -208,7 +212,10 @@
     var key = state.hands.length + (state.pending ? 'p' : 'b');
     /* After an undo, the numbers come back as they were, ready to change. */
     if (!ui.entry || ui.entryFor !== key) {
-      ui.entry = state.pending ? { tricks: ui.again && ui.again.tricks || {} } : { bids: ui.again && ui.again.bids || {}, blind: ui.again && ui.again.blind || {} };
+      /* Tricks already counted are held while the bids are changed, then put back. */
+      var again = ui.again || {};
+      if (state.pending) { ui.entry = { tricks: again.tricks || ui.heldTricks || {} }; ui.heldTricks = null; }
+      else { ui.entry = { bids: again.bids || {}, blind: again.blind || {} }; ui.heldTricks = again.tricks || null; }
       ui.again = null; ui.entryFor = key;
     }
     var entry = ui.entry;
@@ -276,7 +283,7 @@
         ])]));
       });
       play.appendChild(el('p', { class: 'small', text: sum + ' of 13 tricks counted.' }));
-      var hand = { bids: state.pending.bids, blind: state.pending.blind, tricks: entry.tricks }, c = check(hand, state.players);
+      var hand = { bids: state.pending.bids, blind: state.pending.blind, tricks: entry.tricks, nilBags: true }, c = check(hand, state.players);
       if (c.ok) {
         play.appendChild(el('div', { class: 'cap filter-cap', text: 'This hand' }));
         var ul = el('ul', { class: 'plain' });
@@ -287,7 +294,7 @@
         play.appendChild(ul);
       }
       play.appendChild(el('button', { class: 'primary wide', disabled: !c.ok, text: 'Add this hand', on: function () { var next = addHand(state, entry.tricks); ui.entry = null; ctx.save(next); } }));
-      play.appendChild(el('button', { class: 'quiet', text: 'Change the bids', on: function () { ui.entry = null; ui.again = { bids: copyOf(state.pending.bids), blind: copyOf(state.pending.blind) }; ctx.save(undo(state)); } }));
+      play.appendChild(el('button', { class: 'quiet', text: 'Change the bids', on: function () { ui.entry = null; ui.again = { bids: copyOf(state.pending.bids), blind: copyOf(state.pending.blind), tricks: copyOf(entry.tricks) }; ctx.save(undo(state)); } }));
       box.appendChild(play);
     }
     var log = el('section', { class: 'card' });

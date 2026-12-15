@@ -20,8 +20,8 @@
     { id: 'run5', name: 'Run of 5', points: 5, help: 'The last five cards played make a sequence, in any order.' },
     { id: 'run6', name: 'Run of 6', points: 6, help: 'The last six cards played make a sequence, in any order. Rare.' },
     { id: 'run7', name: 'Run of 7', points: 7, help: 'The last seven cards played make a sequence, in any order. The longest possible.' },
-    { id: 'go', name: 'Go', points: 1, help: 'The other player could not play without passing 31.' },
-    { id: 'last', name: 'Last card', points: 1, help: 'You played the very last card of the hand.' },
+    { id: 'go', name: 'Go', points: 1, help: 'The other player could not play without passing 31. Not as well as Thirty-one: 31 scores 2 instead.' },
+    { id: 'last', name: 'Last card', points: 1, help: 'You played the very last card of the hand. Not if it made 31: that scores 2 instead.' },
     { id: 'heels', name: 'Jack turned up', points: 2, help: 'The starter card is a jack. The dealer scores 2 (his heels).' }
   ];
 
@@ -116,13 +116,24 @@
     if (entry.lines) e.lines = entry.lines;
     return copy(state, { entries: state.entries.concat([e]) });
   }
+  /* Undo takes back the last step. Once a new hand is dealt and nothing is scored in it yet, the last
+     step is the deal itself, so undo goes back to the hand before, with its dealer and stage. */
+  function canUndo(state) { return (state.deals || []).length > 0 || state.entries.some(function (e) { return e.hand === state.hand; }) || (state.hand === 1 && state.entries.length > 0); }
   function undo(state) {
+    var deals = state.deals || [];
+    var scoredNow = state.entries.some(function (e) { return e.hand === state.hand; });
+    if (!scoredNow && deals.length) {
+      var back = deals[deals.length - 1];
+      return copy(state, { hand: state.hand - 1, dealer: back.dealer, stage: back.stage, deals: deals.slice(0, -1) });
+    }
+    if (!scoredNow && state.hand > 1) return state;   // a game saved before deals were kept: nothing in this hand to take back
     if (!state.entries.length) return state;
     return copy(state, { entries: state.entries.slice(0, -1) });
   }
   function setStage(state, stage) { return copy(state, { stage: stage }); }
   function nextHand(state) {
-    return copy(state, { hand: state.hand + 1, stage: 'play', dealer: (state.dealer + 1) % state.players.length });
+    var deals = (state.deals || []).concat([{ dealer: state.dealer, stage: state.stage }]);
+    return copy(state, { hand: state.hand + 1, stage: 'play', dealer: (state.dealer + 1) % state.players.length, deals: deals });
   }
   function setDealer(state, index) { return copy(state, { dealer: index }); }
 
@@ -239,11 +250,12 @@
         show.appendChild(el('button', { class: 'primary wide focus-here', text: 'Next hand: ' + name(state.players[(state.dealer + 1) % state.players.length]) + ' deals', on: function () { ui.focusWanted = true; change(nextHand(state)); } }));
       }
       show.appendChild(el('button', { class: 'quiet', text: 'Back to the play', on: function () { ui.count = null; ui.focusWanted = true; change(setStage(state, 'play')); } }));
-      if (next && !ui.skipping) show.appendChild(el('button', { class: 'quiet', text: 'Deal the next hand without counting the rest', on: function () { ui.skipping = true; ctx.redraw(); } }));
+      if (ui.skipping !== undefined && ui.skipping !== false && ui.skipping !== state.hand) ui.skipping = false;
+      if (next && !ui.skipping) show.appendChild(el('button', { class: 'quiet', text: 'Deal the next hand without counting the rest', on: function () { ui.skipping = state.hand; ctx.redraw(); } }));
       if (next && ui.skipping) {
         show.appendChild(el('button', { class: 'quiet', text: 'Keep counting', on: function () { ui.skipping = false; ctx.redraw(); } }));
         show.appendChild(el('button', { class: 'quiet', text: 'Yes, deal the next hand', on: function () { ui.skipping = false; ui.count = null; ui.focusWanted = true; change(nextHand(state)); } }));
-        show.appendChild(el('p', { class: 'warn', role: 'alert', text: 'The hands not counted yet will score nothing. This cannot be undone.' }));
+        show.appendChild(el('p', { class: 'warn', role: 'alert', text: 'The hands not counted yet will score nothing. Undo last takes back the deal if you change your mind.' }));
       }
       box.appendChild(show);
     }
@@ -260,8 +272,8 @@
     });
     log.appendChild(list);
     log.appendChild(el('div', { class: 'row' }, [
-      el('button', { text: 'Undo last', disabled: !state.entries.length, on: function () { change(undo(state)); } }),
-      over || state.stage !== 'play' ? null : el('button', { text: 'Change dealer', on: function () { change(setDealer(state, (state.dealer + 1) % state.players.length)); } })
+      el('button', { text: 'Undo last', disabled: !canUndo(state), on: function () { change(undo(state)); } }),
+      over || state.stage !== 'play' ? null : el('button', { class: 'once', text: 'Change dealer', on: function () { change(setDealer(state, (state.dealer + 1) % state.players.length)); } })
     ]));
     box.appendChild(log);
     return box;
@@ -454,10 +466,11 @@
       ] },
       { title: 'Your turn: the play', body: [
         'The player to the left of the dealer goes first. Take turns laying one card face up in front of you and saying the new total, the [running count|count]. Keep your own cards in front of you.',
-        'The count can never go past 31. If you can lay a card, you must. If you cannot lay any card without going past 31, say "[go]". The others carry on laying cards if they can.',
+        'The count can never go past 31. If you can lay a card, you must. If you cannot lay any card without going past 31, say "[go]". The others carry on laying cards if they can, even if that means one player lays several cards in a row.',
         'When no one can lay a card, the last player who did scores 1 for the go, or 2 if the count is exactly 31. The count goes back to 0, and the player after the one who laid the last card starts again.',
         'You score when the card you lay makes:',
         { points: [['A count of exactly 15', '2'], ['A count of exactly 31', '2'], ['A [pair] with the card before it', '2'], ['Three of the same rank in a row', '6'], ['Four of the same rank in a row', '12'], ['A [run] of three or more with the cards before it, in any order', '1 a card']] },
+        'Pairs and runs only count within one count. Once the count goes back to 0, a card cannot pair with or run on from cards laid before.',
         'The very last card of the play scores 1, unless it made 31.',
         { tip: 'In the app, tap who scored, then tap what they made. The app adds it up.' }
       ] },
@@ -494,18 +507,27 @@
     newGame: newGame,
     score: score,
     progress: progress,
-    goodState: function (m) { return Array.isArray(m.entries) && typeof m.hand === 'number'; },
+    goodState: function (m) {
+      return Array.isArray(m.entries) && Array.isArray(m.players) && m.players.length >= 2 && typeof m.hand === 'number' && m.hand >= 1 &&
+        typeof m.target === 'number' && m.target > 0 && (m.stage === 'play' || m.stage === 'show') &&
+        typeof m.dealer === 'number' && m.dealer >= 0 && m.dealer < m.players.length && (m.deals === undefined || Array.isArray(m.deals));
+    },
     /* Lines for the history page's details. */
     details: function (detail, nameOf) {
       if (!detail || !Array.isArray(detail.entries)) return [];
       var hands = detail.entries.reduce(function (m, e) { return Math.max(m, e.hand || 1); }, 1);
       return [hands + (hands === 1 ? ' hand' : ' hands') + ', ' + detail.entries.length + ' scores.'].concat(detail.players.map(function (p) {
-        var mine = detail.entries.filter(function (e) { return e.p === p; });
-        var play = mine.filter(function (e) { return e.kind === 'play'; }).reduce(function (s, e) { return s + e.pts; }, 0);
-        var all = mine.reduce(function (s, e) { return s + e.pts; }, 0);
-        return nameOf(p) + ': ' + play + ' in the play, ' + (all - play) + ' from hands';
+        /* Added up in order and stopped at the target, as the score is: points past 121 do not count. */
+        var cap = detail.target || Infinity, run = 0, play = 0, hands = 0;
+        detail.entries.forEach(function (e) {
+          if (e.p !== p) return;
+          var pts = Math.max(0, Math.min(e.pts, cap - run)); run += pts;
+          if (e.kind === 'play') play += pts; else hands += pts;
+        });
+        return nameOf(p) + ': ' + play + ' in the play, ' + hands + ' from hands';
       }));
     },
+    dealsOnNextHand: true,
     screen: screen
   };
 

@@ -106,3 +106,21 @@ test('the game module has the parts the shell needs', () => {
   for (const key of ['id', 'name', 'tagline', 'players', 'minutes', 'dataVersion', 'newGame', 'score', 'screen', 'progress', 'details', 'goodState', 'playersFor']) assert.ok(game[key] !== undefined, key);
   assert.equal(game.options[0].label, 'Which rummy?');
 });
+
+test('typed numbers must be whole, 0 or more, and no more than 999', () => {
+  const b = L.newGame(['a', 'b', 'c']);
+  const basic = (left) => L.check(b, { out: 'a', left });
+  assert.equal(basic({ b: 12, c: 0 }).ok, true);
+  assert.match(basic({ b: -3, c: 0 }).why, /whole numbers/);
+  assert.match(basic({ b: 25.9, c: 0 }).why, /whole numbers/);
+  assert.match(basic({ b: 1e23, c: 0 }).why, /whole numbers/);
+  assert.match(basic({ b: NaN, c: 0 }).why, /whole numbers/);
+  assert.match(basic({ b: 4 }).why, /points left/);
+  const g = L.newGame(['a', 'b'], { kind: 'gin' });
+  assert.match(L.check(g, { knocker: 'a', knocker_dw: 4.5, defender: 9 }).why, /whole numbers/);
+  assert.match(L.check(g, { knocker: 'a', knocker_dw: 4, defender: -1 }).why, /whole numbers/);
+  assert.match(L.check(g, { knocker: 'a', knocker_dw: 4 }).why, /other player/);
+  const f = L.newGame(['a', 'b'], { kind: '500' });
+  assert.match(L.check(f, { down: { a: 1000, b: 0 }, left: { a: 0, b: 0 } }).why, /whole numbers/);
+  assert.equal(L.check(f, { down: { a: 85, b: 0 }, left: { a: 0, b: 7 } }).ok, true);
+});

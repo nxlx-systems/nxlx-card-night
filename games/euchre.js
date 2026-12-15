@@ -154,7 +154,7 @@
         'The player on the dealer\'s left leads the first trick.',
         'You must follow suit if you can. The left bower counts only as a trump: if trump is led and it is your only trump, you must play it; if its own suit is led (diamonds, when hearts are trump), it does not count as a diamond. If you cannot follow, play any card.',
         'The highest trump wins the trick. If no trump was played, the highest card of the suit led wins. The winner leads next.',
-        'When they choose trump, before the first card is led, the player who chose trump may say they are [going alone|alone]. Their partner puts their cards face down and sits out the hand. The player on the lone player\'s left leads the first trick.'
+        'When they choose trump, before the first card is led, the player who chose trump may say they are [going alone|alone]. Their partner puts their cards face down and sits out the hand. The player on the lone player\'s left leads the first trick (some tables have the dealer\'s left lead, as usual).'
       ] },
       { title: 'Scoring a hand', body: [
         'The side that chose trump are the [makers]:',
@@ -210,7 +210,7 @@
           [el('span', { class: 'dot', style: 'background:' + ctx.player(p).color }), el('span', { text: name(p) })]));
       });
       card.appendChild(row);
-      card.appendChild(el('div', { class: 'row' }, [el('button', { class: 'chip', pressed: !!hand.alone, text: 'They went alone', label: 'The player who chose trump went alone', on: function () { hand.alone = !hand.alone; ctx.redraw(); } })]));
+      card.appendChild(el('div', { class: 'row' }, [el('button', { class: 'chip', pressed: !!hand.alone, text: 'They went alone', label: 'They went alone: the player who chose trump played without a partner', on: function () { hand.alone = !hand.alone; ctx.redraw(); } })]));
       card.appendChild(el('div', { class: 'cap filter-cap', text: 'Tricks their side took' }));
       card.appendChild(el('div', { class: 'line' }, [el('span', { text: hand.maker ? (hand.alone ? name(hand.maker) + ' alone' : pairName(result.teams.filter(function (pair) { return pair.indexOf(hand.maker) >= 0; })[0])) : 'The makers' }),
         el('span', { class: 'row stepper' }, [
@@ -223,7 +223,7 @@
         card.appendChild(el('p', { class: 'match-scores', text: r.what + ': ' + [0, 1].filter(function (t) { return r.side[t]; }).map(function (t) { return pairName(result.teams[t]) + ' +' + r.side[t]; }).join('') }));
       } else card.appendChild(el('p', { class: 'small', text: c.why }));
       card.appendChild(el('button', { class: 'primary wide', disabled: !c.ok, text: 'Add this hand', on: function () { var next = addHand(state, hand); ui.hand = null; ctx.save(next); } }));
-      card.appendChild(el('button', { class: 'quiet', text: 'Everyone passed twice: next dealer', on: function () { ui.hand = null; ctx.save(passDeal(state)); } }));
+      card.appendChild(el('button', { class: 'quiet once', text: 'Everyone passed twice: next dealer', on: function () { ui.hand = null; ctx.save(passDeal(state)); } }));
       box.appendChild(card);
     }
     var log = el('section', { class: 'card' });

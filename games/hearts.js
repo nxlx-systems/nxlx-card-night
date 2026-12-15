@@ -171,7 +171,7 @@
         'Going left, everyone plays one card. You must [follow suit|follow] if you can. If you cannot, play any card you like: this is your chance to get rid of a heart or the queen of spades.',
         'The highest card of the suit that was led wins the trick. The winner takes it, face down, and leads the next one.',
         'You may not lead a heart until [hearts are broken|broken], unless you hold nothing but hearts.',
-        { tip: 'Some tables add a rule: no hearts and no queen of spades on the first trick. The standard game allows them, and the app scores the same either way.' }
+        { tip: 'Many tables, and most computer versions, add a rule: no hearts and no queen of spades on the first trick. Agree on it before you start. The app scores the same either way.' }
       ] },
       { title: 'Scoring a hand', body: [
         'When all the cards have been played, everyone counts what is in the tricks they took:',
