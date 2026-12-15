@@ -4,7 +4,7 @@
 
 - On a phone with rounded corners, text no longer scrolls under the clock at the top or the home bar at the bottom of the screen.
 - The worked example on the last learning page of each game says up front that it has several steps on that page, and a bar shows which step you are on.
-- The step buttons sit inside the example's box and read Previous step and Next step; the last step says it is the last. The page buttons name the page they go to ("Back: Scoring"), and the start button has a "Ready to play?" heading, so the three are no longer mistaken for each other.
+- The step buttons sit inside the example's box and read Previous step and Next step; the last step says it is the last. The page buttons name the page they go to ("Back: Scoring"), and the start button has a "Ready to play?" heading, so the three are no longer mistaken for each other. Each learning page has one orange button: Next, until the last page and the last step of its example. "Back to your game" is a plain button until then, and "All pages" reads "Jump to a page".
 - Tapping Next step or Previous step no longer scrolls the page up past the top of the screen. The page stays put unless the step would be out of view.
 
 ## Version 1

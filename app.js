@@ -291,7 +291,8 @@
       el('div', { class: 'cap', text: 'Page ' + (at + 1) + ' of ' + pages.length }),
       el('h2', { text: page.title })
     ]);
-    if (page.example) exampleBody(g, body); else page.body.forEach(function (item, i) { body.appendChild(richBlock(item, L.glossary, at + ':' + i)); });
+    var exampleDone = true;
+    if (page.example) exampleDone = exampleBody(g, body); else page.body.forEach(function (item, i) { body.appendChild(richBlock(item, L.glossary, at + ':' + i)); });
     main.appendChild(body);
     var nav = el('div', { class: 'row learn-nav' }, [
       at > 0 ? el('button', { text: 'Back: ' + pages[at - 1].title, on: function () { turn(at - 1); } }) : null,
@@ -299,13 +300,14 @@
     ]);
     main.appendChild(nav);
     if (at === pages.length - 1 || from) {
+      var lead = at === pages.length - 1 && exampleDone;   // one orange button: Next until the last page (and the last step), then the way out
       main.appendChild(el('section', { class: 'card' }, [
         el('div', { class: 'cap', text: from ? 'Done reading?' : 'Ready to play?' }),
-        from ? el('button', { class: 'primary wide', text: 'Back to your game', on: function () { go(from); } })
-          : el('button', { class: 'primary wide', text: 'Start a game of ' + g.name, on: function () { go({ name: 'setup', id: g.id }); } })
+        from ? el('button', { class: lead ? 'primary wide' : 'wide', text: 'Back to your game', on: function () { go(from); } })
+            : el('button', { class: lead ? 'primary wide' : 'wide', text: 'Start a game of ' + g.name, on: function () { go({ name: 'setup', id: g.id }); } })
       ]));
     }
-    main.appendChild(el('details', { class: 'card contents' }, [el('summary', { text: 'All pages' }),
+    main.appendChild(el('details', { class: 'card contents' }, [el('summary', { text: 'Jump to a page (' + pages.length + ' in all)' }),
       el('ul', { class: 'plain' }, pages.map(function (p, i) {
         return el('li', null, [el('button', { class: 'quiet', text: (i + 1) + '. ' + p.title, 'aria-current': i === at ? 'page' : null, on: function () { turn(i); } })]);
       }))]));
@@ -313,10 +315,10 @@
   /* The worked example: one real deal, step by step. Every point comes from the game's own scoring. */
   function exampleBody(g, box) {
     var ex = safely(function () { return g.learn.example.steps(); }, null);
-    if (!ex) { box.appendChild(el('p', { class: 'warn', text: 'PROBLEM: the example could not be shown.' })); return; }
+    if (!ex) { box.appendChild(el('p', { class: 'warn', text: 'PROBLEM: the example could not be shown.' })); return true; }
     var n = Math.max(0, Math.min(ui.step || 0, ex.steps.length - 1)), st = ex.steps[n], gl = g.learn.glossary;
     box.appendChild(rich('p', ex.intro, gl, 'ex-intro'));
-    box.appendChild(el('p', { class: 'small ex-hint', text: 'It plays out in ' + ex.steps.length + ' steps, all on this page. Tap Next step to go through them.' }));
+    box.appendChild(el('p', { class: 'small ex-hint', text: 'It plays out in ' + ex.steps.length + ' steps, all on this page. The step buttons below move through it.' }));
     var dots = el('div', { class: 'ex-dots', 'aria-hidden': 'true' }, ex.steps.map(function (s, i) { return el('span', { class: i <= n ? 'on' : null }); }));
     var head = el('div', { class: 'ex-step focus-here', tabIndex: -1 }, [dots, el('div', { class: 'cap', text: 'Step ' + (n + 1) + ' of ' + ex.steps.length + ': ' + st.title })]);
     head.appendChild(rich('p', st.text, gl, 'ex' + n));
@@ -333,6 +335,7 @@
         : el('p', { class: 'small ex-done', text: 'That was the last step.' })
     ]));
     box.appendChild(head);
+    return n === ex.steps.length - 1;
   }
 
 
