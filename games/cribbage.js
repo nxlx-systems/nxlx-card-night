@@ -415,7 +415,7 @@
     show('Ana', EXAMPLE.hands.Ana, false, 'Ana counts her hand', 'Ana counts next, because the dealer counts last. The starter turns her 6 7 8 9 into a run of five.');
     show('Ana', EXAMPLE.thrown.Ben.concat(EXAMPLE.thrown.Ana), true, 'Ana counts the crib', 'Last, Ana turns over the crib and counts it with the starter, as a hand of her own. Each card worth 10 makes 15 with the 5.');
     steps[steps.length - 1].text += ' After one deal it is Ben ' + totals.Ben + ', Ana ' + totals.Ana + '. Ben deals the next hand.';
-    return { intro: 'One whole deal between Ben and Ana, from the deal to the crib. Ana deals. Tap Next step to play it through.', steps: steps };
+    return { intro: 'One whole deal between Ben and Ana, from the deal to the crib. Ana deals.', steps: steps };
   }
 
   /* ---------- the learning pages, in our own words ---------- */

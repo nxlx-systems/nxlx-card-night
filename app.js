@@ -294,12 +294,13 @@
     if (page.example) exampleBody(g, body); else page.body.forEach(function (item, i) { body.appendChild(richBlock(item, L.glossary, at + ':' + i)); });
     main.appendChild(body);
     var nav = el('div', { class: 'row learn-nav' }, [
-      at > 0 ? el('button', { text: 'Back a page', on: function () { turn(at - 1); } }) : null,
+      at > 0 ? el('button', { text: 'Back: ' + pages[at - 1].title, on: function () { turn(at - 1); } }) : null,
       at < pages.length - 1 ? el('button', { class: 'primary', text: 'Next: ' + pages[at + 1].title, on: function () { turn(at + 1); } }) : null
     ]);
     main.appendChild(nav);
     if (at === pages.length - 1 || from) {
       main.appendChild(el('section', { class: 'card' }, [
+        el('div', { class: 'cap', text: from ? 'Done reading?' : 'Ready to play?' }),
         from ? el('button', { class: 'primary wide', text: 'Back to your game', on: function () { go(from); } })
           : el('button', { class: 'primary wide', text: 'Start a game of ' + g.name, on: function () { go({ name: 'setup', id: g.id }); } })
       ]));
@@ -326,11 +327,12 @@
     })));
     else if (st.scored !== false) head.appendChild(el('p', { class: 'small', text: 'Nothing scores.' }));
     head.appendChild(el('p', { class: 'match-scores', text: Object.keys(st.totals).map(function (k) { return k + ' ' + st.totals[k]; }).join(' · ') }));
-    box.appendChild(head);
-    box.appendChild(el('div', { class: 'row' }, [
-      n > 0 ? el('button', { text: 'Back a step', on: function () { ui.step = n - 1; ui.focusWanted = true; draw(); } }) : null,
-      n < ex.steps.length - 1 ? el('button', { class: 'primary', text: 'Next step', on: function () { ui.step = n + 1; ui.focusWanted = true; draw(); } }) : null
+    head.appendChild(el('div', { class: 'row ex-nav' }, [
+      n > 0 ? el('button', { text: 'Previous step', on: function () { ui.step = n - 1; ui.focusWanted = true; draw(); } }) : null,
+      n < ex.steps.length - 1 ? el('button', { class: 'primary', text: 'Next step', on: function () { ui.step = n + 1; ui.focusWanted = true; draw(); } })
+        : el('p', { class: 'small ex-done', text: 'That was the last step.' })
     ]));
+    box.appendChild(head);
   }
 
 

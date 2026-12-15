@@ -121,6 +121,8 @@ button.term[aria-expanded="true"]{background:var(--press);box-shadow:none}
 .contents button.quiet{text-align:left;margin:0;text-decoration:none}
 .contents button[aria-current="page"]{font-weight:800;color:var(--ink)}
 .ex-step{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px;scroll-margin:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 12px)}
+.ex-nav{margin:12px 0 0}
+.ex-done{margin:0;align-self:center}
 .ex-dots{display:flex;gap:4px;margin:0 0 10px}
 .ex-dots span{flex:1;height:4px;border-radius:2px;background:var(--line)}
 .ex-dots span.on{background:var(--accent)}
