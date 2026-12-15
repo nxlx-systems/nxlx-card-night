@@ -12,12 +12,22 @@
   var view = { name: 'shelf' };
   /* A fast second tap after a save would land on whatever button took the first one's place (a new
      hand's score tiles, a second pass). Taps in the next moment after a save are ignored. */
-  var savedAt = 0, TAP_GAP = 450;
+  /* Only a tap on a different button at the same spot is ignored: a repeated tap on the same button, a tap
+     elsewhere, and keyboard presses (detail 0) always count. A button marked `once` (it moves the deal on,
+     so a second tap would do it twice) ignores its own repeat too. */
+  var savedAt = 0, TAP_GAP = 450, lastTap = null;
   document.addEventListener('click', function (e) {
-    if (Date.now() - savedAt < TAP_GAP && e.target && e.target.closest && e.target.closest('main button')) { e.preventDefault(); e.stopPropagation(); }
+    var b = e.target && e.target.closest ? e.target.closest('main button') : null;
+    if (!b || !e.detail) return;
+    var label = b.getAttribute('aria-label') || b.textContent, since = Date.now() - savedAt;
+    if (lastTap && since >= 0 && since < TAP_GAP && (label !== lastTap.label || b.classList.contains('once')) &&
+        Math.abs(e.clientX - lastTap.x) < 32 && Math.abs(e.clientY - lastTap.y) < 32) { e.preventDefault(); e.stopPropagation(); return; }
+    lastTap = { label: label, x: e.clientX, y: e.clientY };
   }, true);
   var ui = {};                     // per-screen scratch state, kept between draws
   var saveFailed = false;
+  /* Set when a game ended but its History record did not fit. It stays until the record is saved. */
+  var historyUnsaved = false;
   var main, title, backButton, notice;
 
   /* ---------- small helpers ---------- */
@@ -127,7 +137,7 @@
     var h = historyData(), at = -1;
     h.list.forEach(function (r, i) { if (r.id === record.id) at = i; });
     if (at >= 0) h.list[at] = record; else h.list.push(record);
-    write('history', h);
+    return write('history', h);
   }
   function dropHistory(id) {
     var h = historyData();
@@ -157,18 +167,32 @@
   /* A finished game is kept only while its end card can still be open. On start-up only games that
      ended more than six hours ago go, so opening a second window does not take the end card (and its
      Undo and Play again) away from the first. */
+  function recordFor(g, m, result) {
+    var copyOf = JSON.parse(JSON.stringify(m)); delete copyOf.historyUnsaved;
+    return { id: m.recordId, game: g.id, ended: new Date().toISOString(), started: m.started, players: m.players.slice(),
+      names: m.players.map(function (p) { return player(p).name; }), totals: result.totals, winner: result.winner, winners: result.winners || [result.winner], detail: copyOf };
+  }
   function pruneFinished(id, oldOnly, onlyMatch) {
     var g = games[id];
     if (!g) return;
     var cutoff = Date.now() - 6 * 3600 * 1000;
     var ended = {};
     if (oldOnly) historyData().list.forEach(function (r) { if (r && r.id) ended[r.id] = Date.parse(r.ended); });
-    var s = slot(id), keep = s.matches.filter(function (m) {
+    var changed = false, s = slot(id), keep = s.matches.filter(function (m) {
       if (winnerOf(g, m) === null) return true;
+      if (m.historyUnsaved) {   // try its History record again; until it fits, the game is not thrown away
+        var ok = !!m.recordId && putHistory(recordFor(g, m, g.score(m)));
+        if (!ok) return true;
+        delete m.historyUnsaved; changed = true;
+      }
       if (onlyMatch && m.id !== onlyMatch) return true;   // leaving one game never clears another window's end card
       return oldOnly ? ended[m.recordId] > cutoff : false;
     });
-    if (keep.length !== s.matches.length) { s.matches = keep; saveSlot(id, s); }
+    if (changed || keep.length !== s.matches.length) { s.matches = keep; saveSlot(id, s); }
+    if (changed) historyUnsaved = slotsHoldUnsaved();
+  }
+  function slotsHoldUnsaved() {
+    return Object.keys(games).some(function (id) { return slot(id).matches.some(function (m) { return m.historyUnsaved; }); });
   }
   function when(iso) {
     var d = new Date(iso);
@@ -447,7 +471,7 @@
         }
       }
       card.appendChild(el('button', { class: 'quiet', 'aria-expanded': open ? 'true' : 'false', text: open ? 'Hide the details' : 'Show the details',
-        label: (open ? 'Hide the details of ' : 'Show the details of ') + gameName(r.game) + ', ' + scores + (when(r.ended) ? ', ' + when(r.ended) : ''), on: function () { ui.openRecord = open ? null : r.id; draw(); } }));
+        id: 'toggle-' + r.id, label: (open ? 'Hide the details of ' : 'Show the details of ') + gameName(r.game) + ', ' + scores + (when(r.ended) ? ', ' + when(r.ended) : ''), on: function () { ui.openRecord = open ? null : r.id; ui.focusId = 'toggle-' + r.id; draw(); } }));
       main.appendChild(card);
     });
   }
@@ -584,12 +608,16 @@
           });
         });
       });
-    }).then(function () { location.reload(); }, function (err) {
+    }).then(function () {
+      /* Ready. If the player went into a game meanwhile, wait until they leave it. */
+      if (view.name === 'more' || view.name === 'shelf') location.reload(); else reloadWhenFree = true;
+    }, function (err) {
       updateState = 'failed';
       flash = err && err.full ? 'Update stopped: this device is out of storage space for the safety copy. Nothing was changed. Save a backup file from More, then remove the old safety copy there.'
         : err && err.mixed ? 'PROBLEM: the update stopped halfway and could not be undone. Your games and scores are safe. Connect to the internet and tap Update now again to finish it.'
         : 'The update did not finish, so nothing was changed. Try again with a better connection.';
       if (err && err.mixed) offered = v;
+      if (err && err.message === 'version changed') { flash = 'A newer update came out while this one downloaded. Checking again.'; updateState = 'checking'; draw(); checkUpdate(); return; }
       draw();
     });
   }
@@ -667,11 +695,11 @@
           }
           flash = 'Safety copy put back: ' + summary(allData()) + '.'; ui = {}; draw();
         } })]) : el('div', { class: 'row' }, ui.dropSafety ? [
-          el('button', { text: 'Keep the safety copy', on: function () { ui.dropSafety = false; draw(); } }),
-          el('button', { text: 'Yes, remove it', on: function () { try { localStorage.removeItem(PREFIX + SAFETY); } catch (err) {} ui.dropSafety = false; flash = 'Safety copy removed.'; draw(); } })
+          el('button', { text: 'Yes, remove it', on: function () { try { localStorage.removeItem(PREFIX + SAFETY); } catch (err) {} ui.dropSafety = false; flash = 'Safety copy removed.'; draw(); } }),
+          el('button', { text: 'Keep the safety copy', on: function () { ui.dropSafety = false; draw(); } })   // second, where Remove was tapped
         ] : [
           el('button', { text: 'Put the safety copy back', on: function () { ui.undoSafety = true; draw(); } }),
-          el('button', { class: 'quiet', text: 'Remove the safety copy', on: function () { ui.dropSafety = true; draw(); } })
+          el('button', { text: 'Remove the safety copy', on: function () { ui.dropSafety = true; draw(); } })
         ]));
     }
     main.appendChild(restore);
@@ -707,7 +735,9 @@
   }
 
   /* ---------- views ---------- */
+  var reloadWhenFree = false;
   function go(next) {
+    if (reloadWhenFree && (next.name === 'shelf' || next.name === 'more')) { location.reload(); return; }
     /* Rules from a game keep the game screen as it was, half-tapped cards included. */
     if (view.name === 'score' && next.name !== 'learn') pruneFinished(view.id, false, view.match);
     view = next; ui = next.ui || {}; delete next.ui; conflictNote = false; paint(); window.scrollTo(0, 0);
@@ -722,7 +752,8 @@
     if (!was) return;
     var all = Array.prototype.slice.call(main.querySelectorAll('button,input,summary'));
     var same = all.filter(function (n) { return n.tagName === was.tag && (n.getAttribute('aria-label') || n.textContent) === was.label && !n.disabled; })[0];
-    var target = same || all[Math.min(was.index, all.length - 1)];
+    var enabled = all.filter(function (n) { return !n.disabled; });
+    var target = same || enabled[Math.min(was.index, enabled.length - 1)];
     if (target) target.focus({ preventScroll: true });
   }
   function draw() {
@@ -731,19 +762,27 @@
     /* A screen can ask for focus on its next step (ui.focusWanted) by marking one element focus-here. */
     var want = ui.focusWanted ? main.querySelector('.focus-here') : null;
     ui.focusWanted = false;
+    var banner = ui.focusBanner ? main.querySelector('.banner') : null;
+    var byId = ui.focusId ? document.getElementById(ui.focusId) : null;
+    ui.focusBanner = false; ui.focusId = null;
     if (want) { want.focus({ preventScroll: true }); want.scrollIntoView({ block: 'start' }); }
+    else if (banner) { banner.tabIndex = -1; banner.focus({ preventScroll: true }); }   // the game just ended: start from the result, not from Undo
+    else if (byId) byId.focus({ preventScroll: true });
     else refocus(was);
   }
   function paint() {
     main.textContent = '';
     notice.textContent = '';
-    if (saveFailed) {
+    if (historyUnsaved) {
+      notice.appendChild(el('span', { text: 'A game ended, but there was no room on this device to add it to History. It is kept until there is. Save a backup, then free some space. ' }));
+      notice.appendChild(el('button', { text: 'Back up now', on: backupFile }));
+    } else if (saveFailed) {
       notice.appendChild(el('span', { text: 'The last change could not be saved on this device. Its storage may be full, or private browsing may be on. ' }));
       notice.appendChild(el('button', { text: 'Back up now', on: backupFile }));
     } else if (conflictNote) {
       notice.appendChild(el('span', { text: 'This game was changed in another window, so this screen now shows the latest scores. Your last tap here was not saved: make it again.' }));
     }
-    notice.hidden = !(saveFailed || conflictNote);
+    notice.hidden = !(saveFailed || historyUnsaved || conflictNote);
     var back = view.name !== 'shelf';
     backButton.hidden = !back;
     if (view.name === 'shelf') { title.textContent = 'Card Night'; shelf(); }
@@ -953,8 +992,9 @@
         var result = g.score(next);
         if (result.winner !== null) {
           if (!next.recordId) next.recordId = newId();
-          putHistory({ id: next.recordId, game: g.id, ended: new Date().toISOString(), started: next.started, players: next.players.slice(),
-            names: next.players.map(function (p) { return player(p).name; }), totals: result.totals, winner: result.winner, winners: result.winners || [result.winner], detail: next });
+          if (putHistory(recordFor(g, next, result))) { delete next.historyUnsaved; }
+          else { next.historyUnsaved = true; historyUnsaved = true; }   // the game is kept until its record fits
+          ui.focusBanner = true;
         } else if (next.recordId) {
           dropHistory(next.recordId);   // the win was undone
         }
@@ -1024,7 +1064,7 @@
     if (location.protocol === 'https:') checkUpdate(false);
     fetch('version.json').then(function (r) { return r.json(); }).then(function (v) {
       gameIds = Array.isArray(v.games) ? v.games : [];
-      loadGames(gameIds, function () { gameIds.forEach(function (id) { pruneFinished(id, true); }); draw(); });
+      loadGames(gameIds, function () { gameIds.forEach(function (id) { pruneFinished(id, true); }); historyUnsaved = slotsHoldUnsaved(); draw(); });
     }).catch(function () {
       main.textContent = '';
       main.appendChild(el('p', { class: 'warn', text: 'The list of games could not be read. Open the app from its web address and try again.' }));

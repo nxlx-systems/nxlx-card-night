@@ -273,7 +273,7 @@
     log.appendChild(list);
     log.appendChild(el('div', { class: 'row' }, [
       el('button', { text: 'Undo last', disabled: !canUndo(state), on: function () { change(undo(state)); } }),
-      over || state.stage !== 'play' ? null : el('button', { text: 'Change dealer', on: function () { change(setDealer(state, (state.dealer + 1) % state.players.length)); } })
+      over || state.stage !== 'play' ? null : el('button', { class: 'once', text: 'Change dealer', on: function () { change(setDealer(state, (state.dealer + 1) % state.players.length)); } })
     ]));
     box.appendChild(log);
     return box;

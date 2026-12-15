@@ -31,7 +31,11 @@
       if (bid === 0) {
         var worth = hand.blind && hand.blind[p] ? BLIND : NIL, kind = hand.blind && hand.blind[p] ? 'Blind nil' : 'Nil';
         if (got === 0) { points += worth; lines.push({ who: p, what: kind + ' made', points: worth }); }
-        else { points += got - worth; bags += got; lines.push({ who: p, what: kind + ' failed: took ' + got + ', so ' + got + (got === 1 ? ' bag' : ' bags'), points: got - worth }); }
+        else {
+          /* Hands added since the bag rule (C26) carry nilBags: their failed-nil tricks score 1 each. Older hands keep the score they were played under. */
+          var gain = hand.nilBags ? got : 0;
+          points += gain - worth; bags += got; lines.push({ who: p, what: kind + ' failed: took ' + got + ', so ' + got + (got === 1 ? ' bag' : ' bags'), points: gain - worth });
+        }
       } else { contract += bid; made += got; }
     });
     if (contract > 0) {
@@ -92,7 +96,7 @@
   function setBids(state, bids, blind) { return copy(state, { pending: { bids: bids, blind: blind || {} } }); }
   function addHand(state, tricks) {
     if (score(state).winner !== null || !state.pending) return state;
-    var hand = { bids: state.pending.bids, blind: state.pending.blind || {}, tricks: {}, dealer: state.dealer };
+    var hand = { bids: state.pending.bids, blind: state.pending.blind || {}, tricks: {}, dealer: state.dealer, nilBags: true };
     state.players.forEach(function (p) { hand.tricks[p] = tricks[p] > 0 ? Math.floor(tricks[p]) : 0; });
     if (!check(hand, state.players).ok) return state;
     return copy(state, { hands: state.hands.concat([hand]), pending: null, dealer: (state.dealer + 1) % 4 });
@@ -279,7 +283,7 @@
         ])]));
       });
       play.appendChild(el('p', { class: 'small', text: sum + ' of 13 tricks counted.' }));
-      var hand = { bids: state.pending.bids, blind: state.pending.blind, tricks: entry.tricks }, c = check(hand, state.players);
+      var hand = { bids: state.pending.bids, blind: state.pending.blind, tricks: entry.tricks, nilBags: true }, c = check(hand, state.players);
       if (c.ok) {
         play.appendChild(el('div', { class: 'cap filter-cap', text: 'This hand' }));
         var ul = el('ul', { class: 'plain' });

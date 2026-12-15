@@ -223,7 +223,7 @@
         card.appendChild(el('p', { class: 'match-scores', text: r.what + ': ' + [0, 1].filter(function (t) { return r.side[t]; }).map(function (t) { return pairName(result.teams[t]) + ' +' + r.side[t]; }).join('') }));
       } else card.appendChild(el('p', { class: 'small', text: c.why }));
       card.appendChild(el('button', { class: 'primary wide', disabled: !c.ok, text: 'Add this hand', on: function () { var next = addHand(state, hand); ui.hand = null; ctx.save(next); } }));
-      card.appendChild(el('button', { class: 'quiet', text: 'Everyone passed twice: next dealer', on: function () { ui.hand = null; ctx.save(passDeal(state)); } }));
+      card.appendChild(el('button', { class: 'quiet once', text: 'Everyone passed twice: next dealer', on: function () { ui.hand = null; ctx.save(passDeal(state)); } }));
       box.appendChild(card);
     }
     var log = el('section', { class: 'card' });

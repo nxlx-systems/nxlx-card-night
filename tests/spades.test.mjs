@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const game = require('../games/spades.js');
 const L = game.logic;
 const P = ['a', 'b', 'c', 'd'];            // partners: a and c, b and d
-const hand = (bids, tricks, blind = {}) => ({ bids, tricks, blind });
+const hand = (bids, tricks, blind = {}) => ({ bids, tricks, blind, nilBags: true });
 
 test('partners sit opposite: seats 1 and 3, and 2 and 4', () => {
   assert.deepEqual(L.teams(P), [['a', 'c'], ['b', 'd']]);
@@ -110,4 +110,14 @@ test('every card word and small card in the learning pages is known', () => {
 test('the game module has the parts the shell needs', () => {
   for (const key of ['id', 'name', 'tagline', 'players', 'minutes', 'dataVersion', 'newGame', 'score', 'screen', 'progress', 'details', 'goodState', 'teams']) assert.ok(game[key] !== undefined, key);
   assert.equal(game.id, 'spades');
+});
+
+test('hands from before the failed-nil bag rule keep the score they were played under', () => {
+  const old = { bids: { a: 0, c: 4 }, tricks: { a: 2, c: 3 }, blind: {} };      // no nilBags: an older hand
+  assert.equal(L.teamHand(['a', 'c'], old).points, -100 - 40);
+  assert.equal(L.teamHand(['a', 'c'], old).bags, 2);
+  let g = L.newGame(['a', 'b', 'c', 'd']);
+  g = L.setBids(g, { a: 0, b: 3, c: 4, d: 3 });
+  g = L.addHand(g, { a: 2, b: 3, c: 3, d: 5 });
+  assert.equal(g.hands[0].nilBags, true);                                         // new hands score failed-nil tricks
 });

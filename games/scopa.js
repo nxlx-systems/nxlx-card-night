@@ -314,7 +314,7 @@
     log.appendChild(list);
     log.appendChild(el('div', { class: 'row' }, [
       el('button', { text: 'Undo last round', disabled: !state.rounds.length, on: function () { ui.round = null; ui.best = null; ctx.save(undo(state)); } }),
-      over ? null : el('button', { text: 'Change dealer', on: function () { ctx.save(setDealer(state, nextDealer(state.dealer, state.players.length))); } })
+      over ? null : el('button', { class: 'once', text: 'Change dealer', on: function () { ctx.save(setDealer(state, nextDealer(state.dealer, state.players.length))); } })
     ]));
     box.appendChild(log);
     return box;
