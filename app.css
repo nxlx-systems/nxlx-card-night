@@ -13,6 +13,10 @@
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
 body{padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px)}
+/* On a phone with rounded corners, the clock and the home bar sit over the page. A strip of page colour under each keeps text from scrolling beneath them. */
+body::before,body::after{content:"";position:fixed;left:0;right:0;z-index:10;pointer-events:none;background:var(--bg)}
+body::before{top:0;height:env(safe-area-inset-top)}
+body::after{bottom:0;height:env(safe-area-inset-bottom)}
 button,input{font:inherit;color:inherit;touch-action:manipulation}
 header{display:flex;align-items:center;gap:10px;padding:14px var(--gr) 6px var(--gl)}
 h1{font-size:1.45rem;line-height:1.2;margin:0;overflow-wrap:anywhere}
@@ -116,7 +120,10 @@ button.term[aria-expanded="true"]{background:var(--press);box-shadow:none}
 .contents summary{color:var(--ink)}
 .contents button.quiet{text-align:left;margin:0;text-decoration:none}
 .contents button[aria-current="page"]{font-weight:800;color:var(--ink)}
-.ex-step{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px}
+.ex-step{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px;scroll-margin:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 12px)}
+.ex-dots{display:flex;gap:4px;margin:0 0 10px}
+.ex-dots span{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.ex-dots span.on{background:var(--accent)}
 .ex-step:focus{outline:none}
 .ex-cards{margin:6px 0}
 .row.pair button{flex:1}

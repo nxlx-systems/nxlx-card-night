@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 2
+
+- On a phone with rounded corners, text no longer scrolls under the clock at the top or the home bar at the bottom of the screen.
+- The worked example on the last learning page of each game says up front that it has several steps on that page, and a bar shows which step you are on.
+- Tapping Next step or Back a step no longer scrolls the page up past the top of the screen. The page stays put unless the step would be out of view.
+
 ## Version 1
 
 First public release, December 2026. Free, pay what you want, at nxlx.gumroad.com/l/card-night-scorekeeper. Code under the PolyForm Noncommercial License 1.0.0.

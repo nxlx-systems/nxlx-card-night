@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "notes": "First release: learn and score Cribbage, Rummy, Scopa, Hearts, Spades and Euchre.",
+  "version": 2,
+  "notes": "Fits phones with rounded screens better, and the worked example on each last learning page says it has steps and no longer jumps.",
   "games": [
     "cribbage",
     "rummy",

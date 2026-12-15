@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = 1;
+  var APP_VERSION = 2;
   var PREFIX = 'nxcn.';            // every saved key starts with this; never rename
   var COLOURS = ['#d6452f', '#2f6fd6', '#2f8f5b', '#c9961a', '#8a4fd6', '#d62f8a'];
   var games = {};                  // id -> game module
@@ -315,7 +315,9 @@
     if (!ex) { box.appendChild(el('p', { class: 'warn', text: 'PROBLEM: the example could not be shown.' })); return; }
     var n = Math.max(0, Math.min(ui.step || 0, ex.steps.length - 1)), st = ex.steps[n], gl = g.learn.glossary;
     box.appendChild(rich('p', ex.intro, gl, 'ex-intro'));
-    var head = el('div', { class: 'ex-step focus-here', tabIndex: -1 }, [el('div', { class: 'cap', text: 'Step ' + (n + 1) + ' of ' + ex.steps.length + ': ' + st.title })]);
+    box.appendChild(el('p', { class: 'small ex-hint', text: 'It plays out in ' + ex.steps.length + ' steps, all on this page. Tap Next step to go through them.' }));
+    var dots = el('div', { class: 'ex-dots', 'aria-hidden': 'true' }, ex.steps.map(function (s, i) { return el('span', { class: i <= n ? 'on' : null }); }));
+    var head = el('div', { class: 'ex-step focus-here', tabIndex: -1 }, [dots, el('div', { class: 'cap', text: 'Step ' + (n + 1) + ' of ' + ex.steps.length + ': ' + st.title })]);
     head.appendChild(rich('p', st.text, gl, 'ex' + n));
     if (st.cards && st.cards.length) head.appendChild(el('div', { class: 'ex-cards' }, [st.label ? el('span', { class: 'small', text: st.label + ' ' }) : null].concat(st.cards.map(miniCard))));
     if (st.count !== undefined) head.appendChild(el('p', { class: 'small', text: 'Running count: ' + st.count }));
@@ -765,7 +767,7 @@
     var banner = ui.focusBanner ? main.querySelector('.banner') : null;
     var byId = ui.focusId ? document.getElementById(ui.focusId) : null;
     ui.focusBanner = false; ui.focusId = null;
-    if (want) { want.focus({ preventScroll: true }); want.scrollIntoView({ block: 'start' }); }
+    if (want) { want.focus({ preventScroll: true }); want.scrollIntoView({ block: 'nearest' }); }
     else if (banner) { banner.tabIndex = -1; banner.focus({ preventScroll: true }); }   // the game just ended: start from the result, not from Undo
     else if (byId) byId.focus({ preventScroll: true });
     else refocus(was);
