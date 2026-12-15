@@ -2,7 +2,7 @@
 
 ## Version 1
 
-First build, not public.
+First public release, December 2026. Free, pay what you want, at nxlx.gumroad.com/l/card-night-scorekeeper. Code under the PolyForm Noncommercial License 1.0.0.
 
 - The game shelf. A welcome card stays at the top: it greets a first visit, and later says how many games are in progress and how the last one ended.
 - One shared list of players. Each game picks who is playing and remembers who played last.

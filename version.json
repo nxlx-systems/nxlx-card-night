@@ -1,6 +1,27 @@
 {
   "version": 1,
-  "notes": "First build: the game shelf, players, and Cribbage scoring.",
-  "games": ["cribbage", "rummy", "scopa", "hearts", "spades", "euchre"],
-  "files": ["index.html", "app.css", "app.js", "games/cribbage.js", "games/scopa.js", "games/hearts.js", "games/spades.js", "games/euchre.js", "games/rummy.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"]
+  "notes": "First release: learn and score Cribbage, Rummy, Scopa, Hearts, Spades and Euchre.",
+  "games": [
+    "cribbage",
+    "rummy",
+    "scopa",
+    "hearts",
+    "spades",
+    "euchre"
+  ],
+  "files": [
+    "index.html",
+    "app.css",
+    "app.js",
+    "games/cribbage.js",
+    "games/scopa.js",
+    "games/hearts.js",
+    "games/spades.js",
+    "games/euchre.js",
+    "games/rummy.js",
+    "manifest.webmanifest",
+    "icon-180.png",
+    "icon-192.png",
+    "icon-512.png"
+  ]
 }
