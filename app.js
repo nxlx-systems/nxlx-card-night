@@ -10,8 +10,9 @@
   var problems = {};               // id -> true when a game file failed to load
   var gameIds = [];                // order on the shelf
   var view = { name: 'shelf' };
-  /* A fast second tap after a save would land on whatever button took the first one's place (a new
-     hand's score tiles, a second pass). Taps in the next moment after a save are ignored. */
+  /* A fast second tap after the screen is redrawn would land on whatever button took the first one's place
+     (a new hand's score tiles, a second pass, a shorter lesson step, the first button of a new screen).
+     Taps in the next moment after a redraw are ignored. */
   /* Only a tap on a different button at the same spot is ignored: a repeated tap on the same button, a tap
      elsewhere, and keyboard presses (detail 0) always count. A button marked `once` (it moves the deal on,
      so a second tap would do it twice) ignores its own repeat too. */
@@ -313,10 +314,12 @@
       }))]));
   }
   /* The worked example: one real deal, step by step. Every point comes from the game's own scoring. */
+  var lessonStep = {};   // the step reached in each worked example, kept while the app is open
   function exampleBody(g, box) {
     var ex = safely(function () { return g.learn.example.steps(); }, null);
     if (!ex) { box.appendChild(el('p', { class: 'warn', text: 'PROBLEM: the example could not be shown.' })); return true; }
-    var n = Math.max(0, Math.min(ui.step || 0, ex.steps.length - 1)), st = ex.steps[n], gl = g.learn.glossary;
+    var n = Math.max(0, Math.min(ui.step !== undefined ? ui.step : lessonStep[g.id] || 0, ex.steps.length - 1)), st = ex.steps[n], gl = g.learn.glossary;
+    lessonStep[g.id] = n;
     box.appendChild(rich('p', ex.intro, gl, 'ex-intro'));
     box.appendChild(el('p', { class: 'small ex-hint', text: 'It plays out in ' + ex.steps.length + ' steps, all on this page. The step buttons below move through it.' }));
     var dots = el('div', { class: 'ex-dots', 'aria-hidden': 'true' }, ex.steps.map(function (s, i) { return el('span', { class: i <= n ? 'on' : null }); }));
@@ -329,8 +332,9 @@
     })));
     else if (st.scored !== false) head.appendChild(el('p', { class: 'small', text: 'Nothing scores.' }));
     head.appendChild(el('p', { class: 'match-scores', text: Object.keys(st.totals).map(function (k) { return k + ' ' + st.totals[k]; }).join(' · ') }));
-    head.appendChild(el('div', { class: 'row ex-nav' }, [
-      n > 0 ? el('button', { text: 'Previous step', on: function () { ui.step = n - 1; ui.focusWanted = true; draw(); } }) : null,
+    /* Two fixed places, so Next step never moves under the finger when Previous step appears. */
+    head.appendChild(el('div', { class: 'ex-nav' }, [
+      n > 0 ? el('button', { text: 'Previous step', on: function () { ui.step = n - 1; ui.focusWanted = true; draw(); } }) : el('span'),
       n < ex.steps.length - 1 ? el('button', { class: 'primary', text: 'Next step', on: function () { ui.step = n + 1; ui.focusWanted = true; draw(); } })
         : el('p', { class: 'small ex-done', text: 'That was the last step.' })
     ]));
@@ -651,7 +655,7 @@
       restore.appendChild(el('p', { class: 'warn', role: 'alert', text: 'This backup' + (when(ui.pending.made) ? ' from ' + when(ui.pending.made) : '') + ' holds ' + summary(ui.pending.data) + '. Restoring replaces everything on this device.' }));
       restore.appendChild(el('div', { class: 'row' }, [
         el('button', { text: 'Keep what is here', on: function () { ui.pending = null; draw(); } }),
-        el('button', { class: 'primary', text: 'Yes, replace everything', on: function () {
+        el('button', { text: 'Yes, replace everything', on: function () {
           var data = ui.pending.data, snap = allData(); ui.pending = null;
           if (!takeSafety('restore')) { flash = 'This device is out of storage space, so a safety copy could not be kept. Nothing was changed. Save a backup file, then remove the old safety copy below.'; draw(); return; }
           if (!replaceAll(data)) {
@@ -691,7 +695,7 @@
       restore.appendChild(el('p', { class: 'small', text: 'Saved ' + when(safe.at) + ', just before ' + (safe.why === 'update' ? 'an update' : 'a restore') + ': ' + summary(safe.data) + '. Use it if anything looks wrong.' }));
       restore.appendChild(asking ? el('div', { class: 'row' }, [
         el('button', { text: 'Keep what is here', on: function () { ui.undoSafety = false; draw(); } }),
-        el('button', { class: 'primary', text: 'Yes, put the safety copy back', on: function () {
+        el('button', { text: 'Yes, put the safety copy back', on: function () {
           /* A swap: what is here now becomes the safety copy, so this can be undone too. */
           var now = { at: new Date().toISOString(), why: 'restore', from: APP_VERSION, data: allData() };
           if (!replaceAll(safe.data) || !write(SAFETY, now)) {
@@ -778,6 +782,7 @@
     else refocus(was);
   }
   function paint() {
+    savedAt = Date.now();
     main.textContent = '';
     notice.textContent = '';
     if (historyUnsaved) {

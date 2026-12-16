@@ -1,5 +1,6 @@
 /* Card Night Scorekeeper. The look follows Phase 10 Scorekeeper: warm paper, rounded cards, system font. */
 :root{
+  --st:env(safe-area-inset-top, 0px); --sb:env(safe-area-inset-bottom, 0px);
   --bg:#f4f1ea; --card:#fffdf8; --ink:#1c1d22; --muted:#615f5a; --line:#e2ddd2; --field-line:#8f8a80;
   --accent:#bf3a24; --accent-ink:#fff; --good:#267a4d; --gold:#8a6400; --red:#b3261e; --press:#efe9dc;
   --gl:max(16px, env(safe-area-inset-left), calc((100% - 720px) / 2));
@@ -12,11 +13,11 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
-body{padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px)}
+body{padding:var(--st) 0 calc(var(--sb) + 24px)}
 /* On a phone with rounded corners, the clock and the home bar sit over the page. A strip of page colour under each keeps text from scrolling beneath them. */
 body::before,body::after{content:"";position:fixed;left:0;right:0;z-index:10;pointer-events:none;background:var(--bg)}
-body::before{top:0;height:env(safe-area-inset-top)}
-body::after{bottom:0;height:env(safe-area-inset-bottom)}
+body::before{top:0;height:var(--st)}
+body::after{bottom:0;height:var(--sb)}
 button,input{font:inherit;color:inherit;touch-action:manipulation}
 header{display:flex;align-items:center;gap:10px;padding:14px var(--gr) 6px var(--gl)}
 h1{font-size:1.45rem;line-height:1.2;margin:0;overflow-wrap:anywhere}
@@ -78,9 +79,9 @@ div.player{border:1px solid var(--line);border-radius:12px}
 .count-cap{margin-top:14px;color:var(--ink)}
 .count-cap:focus,.step:focus{outline:none}
 /* Where the page settles when a step changes: the new step at the top, with the list of hands above it still in view. */
-.focus-here{scroll-margin-top:12px}
-.count-cap.focus-here{scroll-margin-top:190px}
-button.focus-here{scroll-margin-top:240px}
+.focus-here{scroll-margin-top:calc(var(--st) + 12px)}
+.count-cap.focus-here{scroll-margin-top:calc(var(--st) + 190px)}
+button.focus-here{scroll-margin-top:calc(var(--st) + 240px)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 /* On a narrow phone the points drop under a long label instead of sticking out of the tile. */
 .tile{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;text-align:left}
@@ -120,8 +121,8 @@ button.term[aria-expanded="true"]{background:var(--press);box-shadow:none}
 .contents summary{color:var(--ink)}
 .contents button.quiet{text-align:left;margin:0;text-decoration:none}
 .contents button[aria-current="page"]{font-weight:800;color:var(--ink)}
-.ex-step{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px;scroll-margin:calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 12px)}
-.ex-nav{margin:12px 0 0}
+.ex-step{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px;scroll-margin:calc(var(--st) + 12px) 0 calc(var(--sb) + 12px)}
+.ex-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 0}
 .ex-done{margin:0;align-self:center}
 .ex-dots{display:flex;gap:4px;margin:0 0 10px}
 .ex-dots span{flex:1;height:4px;border-radius:2px;background:var(--line)}

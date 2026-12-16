@@ -5,6 +5,9 @@
 - On a phone with rounded corners, text no longer scrolls under the clock at the top or the home bar at the bottom of the screen.
 - The worked example on the last learning page of each game says up front that it has several steps on that page, and a bar shows which step you are on.
 - The step buttons sit inside the example's box and read Previous step and Next step; the last step says it is the last. The page buttons name the page they go to ("Back: Scoring"), and the start button has a "Ready to play?" heading, so the three are no longer mistaken for each other. Each learning page has one orange button: Next, until the last page and the last step of its example. "Back to your game" is a plain button until then, and "All pages" reads "Jump to a page".
+- Next step stays in the same place on every step, and the step you reached is kept if you turn to another page and come back.
+- A quick second tap is ignored whenever the screen has just changed under the finger, not only after a score is saved. A fast double tap on Next step or on Start no longer lands on the button that moved into its place.
+- On the Restore screen the orange button is Save a backup file; Yes, replace everything and Yes, put the safety copy back are plain buttons.
 - Tapping Next step or Previous step no longer scrolls the page up past the top of the screen. The page stays put unless the step would be out of view.
 
 ## Version 1
