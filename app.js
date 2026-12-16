@@ -20,7 +20,7 @@
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('main button') : null;
     if (!b || !e.detail) return;
-    var label = b.getAttribute('aria-label') || b.textContent, since = Date.now() - savedAt;
+    var label = b.getAttribute('data-key') || b.getAttribute('aria-label') || b.textContent, since = Date.now() - savedAt;
     if (lastTap && since >= 0 && since < TAP_GAP && (label !== lastTap.label || b.classList.contains('once')) &&
         Math.abs(e.clientX - lastTap.x) < 32 && Math.abs(e.clientY - lastTap.y) < 32) { e.preventDefault(); e.stopPropagation(); return; }
     lastTap = { label: label, x: e.clientX, y: e.clientY };
@@ -42,6 +42,7 @@
       else if (k === 'on') e.addEventListener('click', v);
       else if (k === 'pressed') e.setAttribute('aria-pressed', v ? 'true' : 'false');
       else if (k === 'label') e.setAttribute('aria-label', v);
+      else if (k === 'key') e.setAttribute('data-key', v);   // a name for the tap guard when the label changes with each tap
       else if (k.indexOf('aria-') === 0) e.setAttribute(k, v);
       else if (k === 'role' || k === 'style' || k === 'for') e.setAttribute(k, v);
       else e[k] = v;
@@ -367,7 +368,7 @@
         if (ui.problem) row.appendChild(el('p', { class: 'warn', role: 'alert', text: ui.problem }));
         row.appendChild(el('div', { class: 'cap', text: 'Colour' }));
         row.appendChild(el('div', { class: 'row swatches' }, COLOURS.map(function (c, i) {
-          return el('button', { class: 'swatch', pressed: p.color === c, label: 'Colour ' + (i + 1) + (p.color === c ? ', chosen' : ''), style: 'background:' + c,
+          return el('button', { class: 'swatch', key: 'colour-' + p.id + '-' + i, pressed: p.color === c, label: 'Colour ' + (i + 1) + (p.color === c ? ', chosen' : ''), style: 'background:' + c,
             on: function () { changePlayer(p.id, function (x) { x.color = c; }); draw(); } });
         })));
         var asking = ui.removing === p.id;
@@ -935,7 +936,7 @@
     var row = el('div', { class: 'row' });
     data.list.filter(function (p) { return !p.hidden; }).forEach(function (p) {
       var at = ui.picked.indexOf(p.id);
-      row.appendChild(el('button', { class: 'chip', pressed: at >= 0, on: function () {
+      row.appendChild(el('button', { class: 'chip', key: 'seat-' + p.id, pressed: at >= 0, on: function () {
         if (at >= 0) ui.picked.splice(at, 1); else ui.picked.push(p.id);
         ui.dealer = 0; draw();
       } }, [el('span', { class: 'dot', style: 'background:' + p.color }), el('span', { text: p.name + (at >= 0 ? ' · seat ' + (at + 1) : '') })]));
