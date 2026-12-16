@@ -3,15 +3,16 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = 1;
+  var APP_VERSION = 2;
   var PREFIX = 'nxcn.';            // every saved key starts with this; never rename
   var COLOURS = ['#d6452f', '#2f6fd6', '#2f8f5b', '#c9961a', '#8a4fd6', '#d62f8a'];
   var games = {};                  // id -> game module
   var problems = {};               // id -> true when a game file failed to load
   var gameIds = [];                // order on the shelf
   var view = { name: 'shelf' };
-  /* A fast second tap after a save would land on whatever button took the first one's place (a new
-     hand's score tiles, a second pass). Taps in the next moment after a save are ignored. */
+  /* A fast second tap after the screen is redrawn would land on whatever button took the first one's place
+     (a new hand's score tiles, a second pass, a shorter lesson step, the first button of a new screen).
+     Taps in the next moment after a redraw are ignored. */
   /* Only a tap on a different button at the same spot is ignored: a repeated tap on the same button, a tap
      elsewhere, and keyboard presses (detail 0) always count. A button marked `once` (it moves the deal on,
      so a second tap would do it twice) ignores its own repeat too. */
@@ -19,7 +20,7 @@
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('main button') : null;
     if (!b || !e.detail) return;
-    var label = b.getAttribute('aria-label') || b.textContent, since = Date.now() - savedAt;
+    var label = b.getAttribute('data-key') || b.getAttribute('aria-label') || b.textContent, since = Date.now() - savedAt;
     if (lastTap && since >= 0 && since < TAP_GAP && (label !== lastTap.label || b.classList.contains('once')) &&
         Math.abs(e.clientX - lastTap.x) < 32 && Math.abs(e.clientY - lastTap.y) < 32) { e.preventDefault(); e.stopPropagation(); return; }
     lastTap = { label: label, x: e.clientX, y: e.clientY };
@@ -41,6 +42,7 @@
       else if (k === 'on') e.addEventListener('click', v);
       else if (k === 'pressed') e.setAttribute('aria-pressed', v ? 'true' : 'false');
       else if (k === 'label') e.setAttribute('aria-label', v);
+      else if (k === 'key') e.setAttribute('data-key', v);   // a name for the tap guard when the label changes with each tap
       else if (k.indexOf('aria-') === 0) e.setAttribute(k, v);
       else if (k === 'role' || k === 'style' || k === 'for') e.setAttribute(k, v);
       else e[k] = v;
@@ -291,31 +293,38 @@
       el('div', { class: 'cap', text: 'Page ' + (at + 1) + ' of ' + pages.length }),
       el('h2', { text: page.title })
     ]);
-    if (page.example) exampleBody(g, body); else page.body.forEach(function (item, i) { body.appendChild(richBlock(item, L.glossary, at + ':' + i)); });
+    var exampleDone = true;
+    if (page.example) exampleDone = exampleBody(g, body); else page.body.forEach(function (item, i) { body.appendChild(richBlock(item, L.glossary, at + ':' + i)); });
     main.appendChild(body);
     var nav = el('div', { class: 'row learn-nav' }, [
-      at > 0 ? el('button', { text: 'Back a page', on: function () { turn(at - 1); } }) : null,
+      at > 0 ? el('button', { text: 'Back: ' + pages[at - 1].title, on: function () { turn(at - 1); } }) : null,
       at < pages.length - 1 ? el('button', { class: 'primary', text: 'Next: ' + pages[at + 1].title, on: function () { turn(at + 1); } }) : null
     ]);
     main.appendChild(nav);
     if (at === pages.length - 1 || from) {
+      var lead = at === pages.length - 1 && exampleDone;   // one orange button: Next until the last page (and the last step), then the way out
       main.appendChild(el('section', { class: 'card' }, [
-        from ? el('button', { class: 'primary wide', text: 'Back to your game', on: function () { go(from); } })
-          : el('button', { class: 'primary wide', text: 'Start a game of ' + g.name, on: function () { go({ name: 'setup', id: g.id }); } })
+        el('div', { class: 'cap', text: from ? 'Done reading?' : 'Ready to play?' }),
+        from ? el('button', { class: lead ? 'primary wide' : 'wide', text: 'Back to your game', on: function () { go(from); } })
+            : el('button', { class: lead ? 'primary wide' : 'wide', text: 'Start a game of ' + g.name, on: function () { go({ name: 'setup', id: g.id }); } })
       ]));
     }
-    main.appendChild(el('details', { class: 'card contents' }, [el('summary', { text: 'All pages' }),
+    main.appendChild(el('details', { class: 'card contents' }, [el('summary', { text: 'Jump to a page (' + pages.length + ' in all)' }),
       el('ul', { class: 'plain' }, pages.map(function (p, i) {
         return el('li', null, [el('button', { class: 'quiet', text: (i + 1) + '. ' + p.title, 'aria-current': i === at ? 'page' : null, on: function () { turn(i); } })]);
       }))]));
   }
   /* The worked example: one real deal, step by step. Every point comes from the game's own scoring. */
+  var lessonStep = {};   // the step reached in each worked example, kept while the app is open
   function exampleBody(g, box) {
     var ex = safely(function () { return g.learn.example.steps(); }, null);
-    if (!ex) { box.appendChild(el('p', { class: 'warn', text: 'PROBLEM: the example could not be shown.' })); return; }
-    var n = Math.max(0, Math.min(ui.step || 0, ex.steps.length - 1)), st = ex.steps[n], gl = g.learn.glossary;
+    if (!ex) { box.appendChild(el('p', { class: 'warn', text: 'PROBLEM: the example could not be shown.' })); return true; }
+    var n = Math.max(0, Math.min(ui.step !== undefined ? ui.step : lessonStep[g.id] || 0, ex.steps.length - 1)), st = ex.steps[n], gl = g.learn.glossary;
+    lessonStep[g.id] = n;
     box.appendChild(rich('p', ex.intro, gl, 'ex-intro'));
-    var head = el('div', { class: 'ex-step focus-here', tabIndex: -1 }, [el('div', { class: 'cap', text: 'Step ' + (n + 1) + ' of ' + ex.steps.length + ': ' + st.title })]);
+    box.appendChild(el('p', { class: 'small ex-hint', text: 'It plays out in ' + ex.steps.length + ' steps, all on this page. The step buttons below move through it.' }));
+    var dots = el('div', { class: 'ex-dots', 'aria-hidden': 'true' }, ex.steps.map(function (s, i) { return el('span', { class: i <= n ? 'on' : null }); }));
+    var head = el('div', { class: 'ex-step focus-here', tabIndex: -1 }, [dots, el('div', { class: 'cap', text: 'Step ' + (n + 1) + ' of ' + ex.steps.length + ': ' + st.title })]);
     head.appendChild(rich('p', st.text, gl, 'ex' + n));
     if (st.cards && st.cards.length) head.appendChild(el('div', { class: 'ex-cards' }, [st.label ? el('span', { class: 'small', text: st.label + ' ' }) : null].concat(st.cards.map(miniCard))));
     if (st.count !== undefined) head.appendChild(el('p', { class: 'small', text: 'Running count: ' + st.count }));
@@ -324,11 +333,14 @@
     })));
     else if (st.scored !== false) head.appendChild(el('p', { class: 'small', text: 'Nothing scores.' }));
     head.appendChild(el('p', { class: 'match-scores', text: Object.keys(st.totals).map(function (k) { return k + ' ' + st.totals[k]; }).join(' · ') }));
-    box.appendChild(head);
-    box.appendChild(el('div', { class: 'row' }, [
-      n > 0 ? el('button', { text: 'Back a step', on: function () { ui.step = n - 1; ui.focusWanted = true; draw(); } }) : null,
-      n < ex.steps.length - 1 ? el('button', { class: 'primary', text: 'Next step', on: function () { ui.step = n + 1; ui.focusWanted = true; draw(); } }) : null
+    /* Two fixed places, so Next step never moves under the finger when Previous step appears. */
+    head.appendChild(el('div', { class: 'ex-nav' }, [
+      n > 0 ? el('button', { text: 'Previous step', on: function () { ui.step = n - 1; ui.focusWanted = true; draw(); } }) : el('span'),
+      n < ex.steps.length - 1 ? el('button', { class: 'primary', text: 'Next step', on: function () { ui.step = n + 1; ui.focusWanted = true; draw(); } })
+        : el('p', { class: 'small ex-done', text: 'That was the last step.' })
     ]));
+    box.appendChild(head);
+    return n === ex.steps.length - 1;
   }
 
 
@@ -356,7 +368,7 @@
         if (ui.problem) row.appendChild(el('p', { class: 'warn', role: 'alert', text: ui.problem }));
         row.appendChild(el('div', { class: 'cap', text: 'Colour' }));
         row.appendChild(el('div', { class: 'row swatches' }, COLOURS.map(function (c, i) {
-          return el('button', { class: 'swatch', pressed: p.color === c, label: 'Colour ' + (i + 1) + (p.color === c ? ', chosen' : ''), style: 'background:' + c,
+          return el('button', { class: 'swatch', key: 'colour-' + p.id + '-' + i, pressed: p.color === c, label: 'Colour ' + (i + 1) + (p.color === c ? ', chosen' : ''), style: 'background:' + c,
             on: function () { changePlayer(p.id, function (x) { x.color = c; }); draw(); } });
         })));
         var asking = ui.removing === p.id;
@@ -644,7 +656,7 @@
       restore.appendChild(el('p', { class: 'warn', role: 'alert', text: 'This backup' + (when(ui.pending.made) ? ' from ' + when(ui.pending.made) : '') + ' holds ' + summary(ui.pending.data) + '. Restoring replaces everything on this device.' }));
       restore.appendChild(el('div', { class: 'row' }, [
         el('button', { text: 'Keep what is here', on: function () { ui.pending = null; draw(); } }),
-        el('button', { class: 'primary', text: 'Yes, replace everything', on: function () {
+        el('button', { text: 'Yes, replace everything', on: function () {
           var data = ui.pending.data, snap = allData(); ui.pending = null;
           if (!takeSafety('restore')) { flash = 'This device is out of storage space, so a safety copy could not be kept. Nothing was changed. Save a backup file, then remove the old safety copy below.'; draw(); return; }
           if (!replaceAll(data)) {
@@ -684,7 +696,7 @@
       restore.appendChild(el('p', { class: 'small', text: 'Saved ' + when(safe.at) + ', just before ' + (safe.why === 'update' ? 'an update' : 'a restore') + ': ' + summary(safe.data) + '. Use it if anything looks wrong.' }));
       restore.appendChild(asking ? el('div', { class: 'row' }, [
         el('button', { text: 'Keep what is here', on: function () { ui.undoSafety = false; draw(); } }),
-        el('button', { class: 'primary', text: 'Yes, put the safety copy back', on: function () {
+        el('button', { text: 'Yes, put the safety copy back', on: function () {
           /* A swap: what is here now becomes the safety copy, so this can be undone too. */
           var now = { at: new Date().toISOString(), why: 'restore', from: APP_VERSION, data: allData() };
           if (!replaceAll(safe.data) || !write(SAFETY, now)) {
@@ -765,12 +777,13 @@
     var banner = ui.focusBanner ? main.querySelector('.banner') : null;
     var byId = ui.focusId ? document.getElementById(ui.focusId) : null;
     ui.focusBanner = false; ui.focusId = null;
-    if (want) { want.focus({ preventScroll: true }); want.scrollIntoView({ block: 'start' }); }
+    if (want) { want.focus({ preventScroll: true }); want.scrollIntoView({ block: 'nearest' }); }
     else if (banner) { banner.tabIndex = -1; banner.focus({ preventScroll: true }); }   // the game just ended: start from the result, not from Undo
     else if (byId) byId.focus({ preventScroll: true });
     else refocus(was);
   }
   function paint() {
+    savedAt = Date.now();
     main.textContent = '';
     notice.textContent = '';
     if (historyUnsaved) {
@@ -923,7 +936,7 @@
     var row = el('div', { class: 'row' });
     data.list.filter(function (p) { return !p.hidden; }).forEach(function (p) {
       var at = ui.picked.indexOf(p.id);
-      row.appendChild(el('button', { class: 'chip', pressed: at >= 0, on: function () {
+      row.appendChild(el('button', { class: 'chip', key: 'seat-' + p.id, pressed: at >= 0, on: function () {
         if (at >= 0) ui.picked.splice(at, 1); else ui.picked.push(p.id);
         ui.dealer = 0; draw();
       } }, [el('span', { class: 'dot', style: 'background:' + p.color }), el('span', { text: p.name + (at >= 0 ? ' · seat ' + (at + 1) : '') })]));

@@ -214,9 +214,9 @@
       card.appendChild(el('div', { class: 'cap filter-cap', text: 'Tricks their side took' }));
       card.appendChild(el('div', { class: 'line' }, [el('span', { text: hand.maker ? (hand.alone ? name(hand.maker) + ' alone' : pairName(result.teams.filter(function (pair) { return pair.indexOf(hand.maker) >= 0; })[0])) : 'The makers' }),
         el('span', { class: 'row stepper' }, [
-          el('button', { text: '\u2212', label: 'One fewer trick, now ' + (hand.tricks === undefined ? 'not set' : hand.tricks), disabled: hand.tricks === 0, on: function () { hand.tricks = hand.tricks === undefined ? 0 : hand.tricks - 1; ctx.redraw(); } }),
+          el('button', { text: '\u2212', key: 'fewer-tricks', label: 'One fewer trick, now ' + (hand.tricks === undefined ? 'not set' : hand.tricks), disabled: hand.tricks === 0, on: function () { hand.tricks = hand.tricks === undefined ? 0 : hand.tricks - 1; ctx.redraw(); } }),
           el('span', { class: 'num', 'aria-live': 'polite', text: hand.tricks === undefined ? '?' : String(hand.tricks) }),
-          el('button', { text: '+', label: 'One more trick, now ' + (hand.tricks === undefined ? 'not set' : hand.tricks), disabled: hand.tricks === 5, on: function () { hand.tricks = hand.tricks === undefined ? 1 : hand.tricks + 1; ctx.redraw(); } })])]));
+          el('button', { text: '+', key: 'more-tricks', label: 'One more trick, now ' + (hand.tricks === undefined ? 'not set' : hand.tricks), disabled: hand.tricks === 5, on: function () { hand.tricks = hand.tricks === undefined ? 1 : hand.tricks + 1; ctx.redraw(); } })])]));
       var c = check(hand, state.players);
       if (c.ok) {
         var r = handPoints(hand, state.players);
