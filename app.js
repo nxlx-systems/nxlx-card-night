@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = 3;
+  var APP_VERSION = 4;
   var PREFIX = 'nxcn.';            // every saved key starts with this; never rename
   var COLOURS = ['#d6452f', '#2f6fd6', '#2f8f5b', '#c9961a', '#8a4fd6', '#d62f8a'];
   var games = {};                  // id -> game module
@@ -168,7 +168,7 @@
   /* A finished game lives on in the history, not on the shelf. */
   /* A finished game is kept only while its end card can still be open. On start-up only games that
      ended more than six hours ago go, so opening a second window does not take the end card (and its
-     Undo and Play again) away from the first. */
+     Undo and New game) away from the first. */
   function recordFor(g, m, result) {
     var copyOf = JSON.parse(JSON.stringify(m)); delete copyOf.historyUnsaved;
     return { id: m.recordId, game: g.id, ended: new Date().toISOString(), started: m.started, players: m.players.slice(),
@@ -1013,7 +1013,7 @@
         }
         putMatch(g.id, next); draw();
       },
-      playAgain: function () {
+      newGame: function () {
         var old = s.matches[at], n = old.players.length;
         var stored = slot(g.id).matches.filter(function (m) { return m.id === old.id; })[0];
         if (!stored || (stored.rev || 0) !== (old.rev || 0)) { conflictNote = true; ui = {}; draw(); return; }
@@ -1021,14 +1021,13 @@
            that dealer. A game that moves the deal only when the next hand is dealt (Cribbage) moves it here. */
         var od = (old.dealer || 0) % n;
         var nd = !g.dealsOnNextHand ? od : g.nextDealer ? g.nextDealer(od, n) : (od + 1) % n;
-        var again = { dealer: nd, target: old.target };
-        (g.options || []).forEach(function (o) { if (old[o.id] !== undefined) again[o.id] = old[o.id]; });   // same choices as last time
-        var state = g.newGame(old.players, again);
-        state.started = new Date().toISOString();
-        state.id = newId();
-        putMatch(g.id, state, old.id); view.match = state.id; ui = {}; draw(); window.scrollTo(0, 0);
+        /* Back to the setup page, with the same people, choices and next dealer filled in. The finished
+           game is in History already; go() takes it off the table. */
+        var opts = {};
+        (g.options || []).forEach(function (o) { if (old[o.id] !== undefined) opts[o.id] = old[o.id]; });
+        go({ name: 'setup', id: g.id, ui: { picked: old.players.slice(), dealer: nd, opts: opts } });
       },
-      leave: function () { clearMatch(g.id, view.match); go({ name: 'shelf' }); }
+      leave: function () { go({ name: 'shelf' }); }   // go() clears a finished game, unless History had no room for it
     };
     var drawn = safely(function () { return g.screen(ctx); }, null);
     if (!drawn) {
@@ -1041,6 +1040,8 @@
     if (g.learn) main.appendChild(el('div', { class: 'row tools' }, [el('button', { text: 'Rules', label: 'Rules of ' + g.name + '. Your game is kept.',
       on: function () { go({ name: 'learn', id: g.id, page: 0, from: { name: 'score', id: g.id, match: view.match, ui: ui } }); } })]));
     main.appendChild(drawn);
+    var endCard = winnerOf(g, s.matches[at]) !== null && !s.matches[at].historyUnsaved && main.querySelector('.banner .banner-title');
+    if (endCard) endCard.parentNode.insertBefore(el('div', { class: 'small', text: 'Saved in History.' }), endCard.parentNode.querySelector('.row'));
     if (winnerOf(g, s.matches[at]) === null) {
       main.appendChild(el('section', { class: 'card' }, [
         ui.ending ? el('button', { class: 'quiet', text: 'Carry on playing', on: function () { ui.ending = false; draw(); } })

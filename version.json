@@ -1,6 +1,6 @@
 {
-  "version": 3,
-  "notes": "Adds two games: Kaiser, the prairie bidding game, and Canasta for two to four. Both come with learning pages and a hand to step through.",
+  "version": 4,
+  "notes": "After a game ends, New game goes back to the setup page with the same players filled in. The finished game is saved in History.",
   "games": [
     "cribbage",
     "rummy",

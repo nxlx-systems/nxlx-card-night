@@ -238,7 +238,7 @@
         el('div', { class: 'banner-title', text: name(result.winner) + ' wins, ' + result.totals[result.winner] + ' to ' +
           state.players.filter(function (p) { return p !== result.winner; }).map(function (p) { return result.totals[p]; }).join(' and ') + '.' }),
         el('div', { class: 'row' }, [
-          el('button', { class: 'primary', text: 'Play again', on: function () { ctx.playAgain(); } }),
+          el('button', { class: 'primary', text: 'New game', on: function () { ctx.newGame(); } }),
           el('button', { text: 'Back to the games', on: function () { ctx.leave(); } })
         ])
       ]));

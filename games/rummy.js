@@ -265,7 +265,7 @@
       box.appendChild(el('div', { class: 'banner', role: 'status' }, [
         el('div', { class: 'banner-title', text: name(result.winner) + ' wins with ' + result.totals[result.winner] + '.' }),
         lines ? el('div', { class: 'small', text: 'Bonuses' + lines + '.' }) : null,
-        el('div', { class: 'row' }, [el('button', { class: 'primary', text: 'Play again', on: function () { ctx.playAgain(); } }),
+        el('div', { class: 'row' }, [el('button', { class: 'primary', text: 'New game', on: function () { ctx.newGame(); } }),
           el('button', { text: 'Back to the games', on: function () { ctx.leave(); } })])
       ]));
     }

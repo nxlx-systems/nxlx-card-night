@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 4
+
+- When a game ends, New game (it was Play again) goes back to the setup page, with the same players, choices and next dealer filled in, so people can be added, dropped or reseated before the next one starts.
+- The winner's card says the game is saved in History. It is saved the moment the game ends, as before.
+- A finished game that did not fit in History, because the device's storage was full, is now kept when you leave its winner's card. Leaving used to throw it away.
+
 ## Version 3
 
 - Kaiser for four in two partnerships, to 52: enter who won the bidding, their bid and whether it was no trump, then after the hand the bidding side's tricks and who took the 5 of hearts and the 3 of spades. No trump counts double for the bidding side, and a side at 45 or more only adds points by bidding. Choose the Saskatchewan rule (62 once a no trump bid is made) and a lowest bid of 5, 6 or 7. Learning pages and one hand to step through.
