@@ -1,13 +1,15 @@
 {
-  "version": 2,
-  "notes": "Fits phones with rounded screens better, and the worked example on each last learning page says it has steps and no longer jumps.",
+  "version": 3,
+  "notes": "Adds two games: Kaiser, the prairie bidding game, and Canasta for two to four. Both come with learning pages and a hand to step through.",
   "games": [
     "cribbage",
     "rummy",
     "scopa",
     "hearts",
     "spades",
-    "euchre"
+    "euchre",
+    "kaiser",
+    "canasta"
   ],
   "files": [
     "index.html",
@@ -19,6 +21,8 @@
     "games/spades.js",
     "games/euchre.js",
     "games/rummy.js",
+    "games/kaiser.js",
+    "games/canasta.js",
     "manifest.webmanifest",
     "icon-180.png",
     "icon-192.png",

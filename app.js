@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = 2;
+  var APP_VERSION = 3;
   var PREFIX = 'nxcn.';            // every saved key starts with this; never rename
   var COLOURS = ['#d6452f', '#2f6fd6', '#2f8f5b', '#c9961a', '#8a4fd6', '#d62f8a'];
   var games = {};                  // id -> game module
@@ -329,7 +329,7 @@
     if (st.cards && st.cards.length) head.appendChild(el('div', { class: 'ex-cards' }, [st.label ? el('span', { class: 'small', text: st.label + ' ' }) : null].concat(st.cards.map(miniCard))));
     if (st.count !== undefined) head.appendChild(el('p', { class: 'small', text: 'Running count: ' + st.count }));
     if (st.lines && st.lines.length) head.appendChild(el('ul', { class: 'plain' }, st.lines.map(function (l) {
-      return el('li', { class: 'line' }, [el('span', { text: l.who + ': ' + l.what }), el('span', { class: 'num', text: '+' + l.points })]);
+      return el('li', { class: 'line' }, [el('span', { text: l.who + ': ' + l.what }), el('span', { class: 'num', text: (l.points > 0 ? '+' : '') + l.points })]);
     })));
     else if (st.scored !== false) head.appendChild(el('p', { class: 'small', text: 'Nothing scores.' }));
     head.appendChild(el('p', { class: 'match-scores', text: Object.keys(st.totals).map(function (k) { return k + ' ' + st.totals[k]; }).join(' · ') }));
@@ -931,7 +931,7 @@
     (g.options || []).filter(function (o) { return o.first; }).forEach(optionCard);
     var who = el('section', { class: 'card' }, [
       el('h2', { text: 'Who is playing?' }),
-      el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Tap them in order going left around the table.' + (g.teams ? ' Partners sit opposite: seats 1 and 3 play seats 2 and 4.' : '') })
+      el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Tap them in order going left around the table.' + (g.teams ? ' ' + (g.teamsNote || 'Partners sit opposite: seats 1 and 3 play seats 2 and 4.') : '') })
     ]);
     var row = el('div', { class: 'row' });
     data.list.filter(function (p) { return !p.hidden; }).forEach(function (p) {
