@@ -1,5 +1,10 @@
 # Changelog
 
+## Version 3
+
+- Kaiser for four in two partnerships, to 52: enter who won the bidding, their bid and whether it was no trump, then after the hand the bidding side's tricks and who took the 5 of hearts and the 3 of spades. No trump counts double for the bidding side, and a side at 45 or more only adds points by bidding. Choose the Saskatchewan rule (62 once a no trump bid is made) and a lowest bid of 5, 6 or 7. Learning pages and one hand to step through.
+- Points lost in a worked example read -7, not +-7. Spades had the same slip.
+
 ## Version 2
 
 - On a phone with rounded corners, text no longer scrolls under the clock at the top or the home bar at the bottom of the screen.
