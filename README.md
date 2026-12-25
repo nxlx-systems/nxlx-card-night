@@ -2,7 +2,7 @@
 
 Learn classic card games and keep their scores. One small app for any phone, tablet or computer. It works offline, needs no account, and nothing leaves the device.
 
-Covers Cribbage, Rummy (with Gin Rummy and Rummy 500), Scopa, Hearts, Spades, Euchre and Kaiser.
+Covers Cribbage, Rummy (with Gin Rummy and Rummy 500), Scopa, Hearts, Spades, Euchre, Kaiser and Canasta.
 
 - Open the app: https://nxlx-systems.github.io/nxlx-card-night/
 - Get it on Gumroad (free, pay what you want): https://nxlx.gumroad.com/l/card-night-scorekeeper

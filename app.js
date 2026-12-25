@@ -931,7 +931,7 @@
     (g.options || []).filter(function (o) { return o.first; }).forEach(optionCard);
     var who = el('section', { class: 'card' }, [
       el('h2', { text: 'Who is playing?' }),
-      el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Tap them in order going left around the table.' + (g.teams ? ' Partners sit opposite: seats 1 and 3 play seats 2 and 4.' : '') })
+      el('div', { class: 'cap', text: 'Pick ' + min + (max > min ? ' to ' + max : '') + ' players. Tap them in order going left around the table.' + (g.teams ? ' ' + (g.teamsNote || 'Partners sit opposite: seats 1 and 3 play seats 2 and 4.') : '') })
     ]);
     var row = el('div', { class: 'row' });
     data.list.filter(function (p) { return !p.hidden; }).forEach(function (p) {
