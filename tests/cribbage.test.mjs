@@ -304,6 +304,6 @@ test('History details stop at 121, like the score', () => {
   assert.equal(lines[1], 'a: 2 in the play, 119 from hands');
 });
 
-test('Play again: Cribbage moves the deal itself, the others have moved it already', () => {
+test('New game: Cribbage moves the deal itself, the others have moved it already', () => {
   assert.equal(game.dealsOnNextHand, true);
 });

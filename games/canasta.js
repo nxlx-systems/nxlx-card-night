@@ -222,7 +222,7 @@
       var rest = result.sides.map(function (s, i) { return i; }).filter(function (i) { return result.sides[i].indexOf(result.winner) < 0; });
       box.appendChild(el('div', { class: 'banner', role: 'status' }, [
         el('div', { class: 'banner-title', text: sideName(result.winners) + (result.winners.length > 1 ? ' win, ' : ' wins, ') + result.totals[result.winner] + ' to ' + rest.map(function (i) { return result.side[i]; }).join(' and ') + '.' }),
-        el('div', { class: 'row' }, [el('button', { class: 'primary', text: 'Play again', on: function () { ctx.playAgain(); } }),
+        el('div', { class: 'row' }, [el('button', { class: 'primary', text: 'New game', on: function () { ctx.newGame(); } }),
           el('button', { text: 'Back to the games', on: function () { ctx.leave(); } })])
       ]));
     }

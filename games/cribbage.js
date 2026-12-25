@@ -174,7 +174,7 @@
         el('div', { class: 'banner-title', text: text }),
         result.skunk ? el('div', { class: 'small', text: result.skunk === 'skunk' ? 'A skunk: nobody else reached 91.' : 'A double skunk: nobody else reached 61.' }) : null,
         el('div', { class: 'row' }, [
-          el('button', { class: 'primary', text: 'Play again', on: function () { ctx.playAgain(); } }),
+          el('button', { class: 'primary', text: 'New game', on: function () { ctx.newGame(); } }),
           el('button', { text: 'Back to the games', on: function () { ctx.leave(); } })
         ])
       ]));
